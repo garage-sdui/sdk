@@ -1,5 +1,12 @@
 # create-garage-domain
 
+## 0.3.0
+
+### Minor Changes
+
+- 3f6bf7c: A new domain repo gets deploy/compose.dev.yml, so the stack's `dev` and `debug` commands run it with live changes and a debugger on its own port plus 4000.
+- New domain repos check permissions again in the service, build the service URL with URLSearchParams and keep the page size between 1 and 50, have code owners, memory limits and docker:dev / docker:debug scripts, and a CI step that points npm at the company registry. The repo name is read correctly after --graph-port or --service-port.
+
 ## 0.2.1
 
 ### Patch Changes

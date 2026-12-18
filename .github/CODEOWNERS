@@ -1,0 +1,3 @@
+# Who reviews a change here. A pull request needs a review from the team that owns what it changes.
+# The packages other repos install: a change here reaches every app and team.
+* @garage-sdui/platform

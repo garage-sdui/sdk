@@ -154,6 +154,7 @@ export async function callBackend<T>(url: string, init: { method?: string; body?
   // A span for this call, a child of the caller's; the header carries it to the service.
   const started = Date.now();
   const client = init.trace ? startClientSpan(`${init.method ?? 'GET'} ${new URL(url).pathname.replace(/\/[^/]*\d[^/]*/g, '/:id')}`, init.trace, { 'http.url': new URL(url).origin }) : undefined;
+  let ended = false;
   try {
     const response = await fetch(url, {
       method: init.method ?? 'GET',
@@ -163,6 +164,7 @@ export async function callBackend<T>(url: string, init: { method?: string; body?
     });
     const text = await response.text();
     client?.end(response.status >= 500 ? new Error(`HTTP ${response.status}`) : undefined, { 'http.status_code': response.status });
+    ended = true;
     const json = text ? (JSON.parse(text) as unknown) : undefined;
     debugHttp({ route: 'subgraph → service', method: init.method ?? 'GET', path: new URL(url).pathname + new URL(url).search, status: response.status, ms: Date.now() - started, request: init.body, answer: json, traceId: client?.traceId });
     if (!response.ok) {
@@ -171,7 +173,8 @@ export async function callBackend<T>(url: string, init: { method?: string; body?
     }
     return { ok: true, data: json as T };
   } catch (error) {
-    client?.end(error);
+    // An answer that is not JSON fails after the span has ended; a span is ended once.
+    if (!ended) client?.end(error);
     return { ok: false, status: 503, message: error instanceof Error ? error.message : 'The service did not answer' };
   }
 }

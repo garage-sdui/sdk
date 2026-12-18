@@ -3,6 +3,7 @@
 x-image: &image
   image: localhost:5001/garage/__name__:${IMAGE_TAG:-dev}
   pull_policy: missing
+  mem_limit: 256m
 
 services:
   __name__-service:

@@ -99,28 +99,40 @@ function checkLocal(): string[] {
   return problems;
 }
 
-async function checkRemote(): Promise<string[]> {
-  const bearer = await token();
-  const { modules, screens } = load();
+/** The schema against the live graph: it must join the others, only add, and break no screen. Writes nothing. */
+async function checkSchema(bearer: string): Promise<{ problems: string[]; graph?: string }> {
+  if (!config.graph) return { problems: [] };
+  const answer = await call('POST', `/graph/${config.graph.name}/check`, { sdl: readFileSync(config.graph.schema, 'utf8'), url: config.graph.url }, bearer);
+  if (!answer.ok) return { problems: [`schema "${config.graph.name}": ${answer.json.message}${(answer.json.problems ?? []).map((p) => `\n  - ${p}`).join('')}`] };
+  return { problems: [], graph: (answer.json as { publicSdl?: string }).publicSdl };
+}
+
+/**
+ * Every screen against the platform, with this repo's own module files and components as they are here. Against
+ * `graph` when given (the graph as this repo's schema would make it), else the live one. Writes nothing.
+ */
+async function checkScreens(bearer: string, graph?: string): Promise<string[]> {
+  const { modules, screens, components } = load();
   const problems: string[] = [];
-  void modules;
-  // The schema is checked against the live graph before it is published: it must join, only add, and break no screen.
-  if (config.graph) {
-    const answer = await call('POST', `/graph/${config.graph.name}/check`, { sdl: readFileSync(config.graph.schema, 'utf8'), url: config.graph.url }, bearer);
-    if (!answer.ok) problems.push(`schema "${config.graph.name}": ${answer.json.message}${(answer.json.problems ?? []).map((p) => `\n  - ${p}`).join('')}`);
-  }
   for (const s of screens) {
-    const answer = await call('POST', '/check', { file: s.body }, bearer);
+    const module = modules.find((m) => m.body.id === String((s.body as { id?: string }).id ?? '').split('.')[0]);
+    const answer = await call('POST', '/check', { file: s.body, ...(graph && { graph }), ...(module && { module: module.body }), components }, bearer);
     if (!answer.ok) return [`The check failed: ${answer.json.message ?? answer.status}`];
-    for (const p of (answer.json as { problems?: string[] }).problems ?? []) problems.push(`${s.file}: ${p}`);
+    for (const p of (answer.json as { problems?: string[] }).problems ?? []) problems.push(`${relative(process.cwd(), s.file)}: ${p}`);
   }
   return problems;
+}
+
+/** What a pull request asks: the schema, then the screens against the graph as the schema would make it. */
+async function checkRemote(bearer: string): Promise<string[]> {
+  const schema = await checkSchema(bearer);
+  return [...schema.problems, ...(await checkScreens(bearer, schema.graph))];
 }
 
 async function main() {
   if (command === 'check') {
     const problems = checkLocal();
-    if (flag('remote')) problems.push(...(await checkRemote()));
+    if (flag('remote')) problems.push(...(await checkRemote(await token())));
     if (problems.length > 0) {
       for (const p of problems) console.error(`✗ ${p}`);
       return fail(`${problems.length} problem${problems.length === 1 ? '' : 's'}. Nothing was published.`);
@@ -135,12 +147,18 @@ async function main() {
       return fail('Fix these first. Nothing was published.');
     }
     const bearer = await token();
+    // 1. The schema is checked, and nothing is written if it fails.
+    const schema = await checkSchema(bearer);
+    if (schema.problems.length > 0) {
+      for (const p of schema.problems) console.error(`✗ ${p}`);
+      return fail('Fix these first. Nothing was published.');
+    }
     const { modules, screens, components } = load();
     // With --rollout 10 a changed screen goes to 10% of people first, not to nobody (a draft) or everybody.
     const rollout = valueOf('rollout') === undefined ? undefined : Number(valueOf('rollout'));
     if (rollout !== undefined && (!Number.isInteger(rollout) || rollout < 1 || rollout > 99)) return fail('--rollout takes a share from 1 to 99, for example: garage publish --rollout 10');
     if (rollout && flag('live')) return fail('Use --live or --rollout, not both.');
-    // The schema first (screens are checked against it), then the modules, then the screens.
+    // 2. The schema (screens are checked against it), then the module files.
     if (config.graph) {
       const sdl = readFileSync(config.graph.schema, 'utf8');
       const r = await call('PUT', `/graph/${config.graph.name}`, { sdl, url: config.graph.url }, bearer);
@@ -151,6 +169,14 @@ async function main() {
       const r = await call('PUT', `/modules/${m.body.id}`, { module: m.body, ...(components.length > 0 && { components }) }, bearer);
       if (!r.ok) return fail(`✗ ${m.file}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
       say(`✓ module ${m.body.id} published`);
+    }
+    // 3. Every screen is checked against the graph as it is now, before any is written: all of them, or none.
+    // The schema and modules above only add, so they may go first. A screen that needs another team's field waits
+    // until that team publishes (the stack's publish job tries again).
+    const screenProblems = await checkScreens(bearer);
+    if (screenProblems.length > 0) {
+      for (const p of screenProblems) console.error(`✗ ${p}`);
+      return fail(`No screen was published${config.graph || modules.length ? ' (the schema and module files were)' : ''}. Fix these, or wait for the team whose field is missing.`);
     }
     let failed = 0;
     for (const s of screens) {
@@ -164,6 +190,7 @@ async function main() {
       const result = (r.json as { result: string }).result;
       say(`${result === 'same' ? '·' : '✓'} ${relative(process.cwd(), s.file)}: ${result === 'created' ? 'new, live' : result === 'live' ? 'changed: published, live' : result === 'rolling' ? `changed: rolling out to ${rollout}% of people` : result === 'draft' ? 'changed: saved as a draft, publish it in the studio' : 'unchanged'}`);
     }
+    // Only a change made between the check and the write (another publish, a lost connection) ends up here.
     if (failed > 0) return fail(`${failed} screen${failed === 1 ? '' : 's'} could not be published. The rest were.`);
     return;
   }

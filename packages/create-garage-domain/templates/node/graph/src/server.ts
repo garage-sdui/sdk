@@ -7,6 +7,19 @@ const service = process.env.__NAME___SERVICE_URL ?? 'http://__name__-service:__S
 const secret = process.env.INTERNAL_SECRET ?? 'local-internal-secret';
 const typeDefs = parse(readFileSync(join(process.cwd(), 'graph', 'schema.graphql'), 'utf8'));
 
+/** Calls this team's service for the signed-in person: their business, who they are, and their permissions. */
+async function ask<T>(ctx: BaseContext, path: string, query: Record<string, string | number | undefined>): Promise<T> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') params.set(k, String(v));
+  const out = await callBackend<T>(`${service}${path}?${params}`, {
+    tenant: ctx.principal.tenant,
+    trace: ctx.traceparent,
+    headers: { 'x-garage-internal': secret, 'x-garage-sub': ctx.principal.sub, 'x-garage-permissions': ctx.principal.permissions.join(',') },
+  });
+  if (!out.ok) throw new Error(out.message);
+  return out.data;
+}
+
 await startSubgraph<BaseContext>({
   name: '__name__-graph',
   // The token the gateway makes for this subgraph; the name it is registered under.
@@ -18,9 +31,7 @@ await startSubgraph<BaseContext>({
     Query: {
       items: async (_: unknown, a: { first: number; after?: string }, ctx: BaseContext) => {
         requirePermission(ctx, '__name__:read');
-        const out = await callBackend<{ rows: unknown[]; next: string | null }>(`${service}/items?first=${Math.min(a.first, 50)}&after=${a.after ?? 0}`, { tenant: ctx.principal.tenant, trace: ctx.traceparent, headers: { 'x-garage-internal': secret } });
-        if (!out.ok) throw new Error(out.message);
-        return out.data;
+        return ask(ctx, '/items', { first: Math.min(Math.max(a.first, 1), 50), after: a.after });
       },
     },
   },

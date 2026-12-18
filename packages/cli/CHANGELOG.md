@@ -1,5 +1,17 @@
 # @garage/cli
 
+## 0.3.1
+
+### Patch Changes
+
+- `garage publish` checks the schema before writing anything, then writes the schema and module files, then checks every screen against the graph and writes all of them or none. `check` and `publish` send the repo's own module files and components with each screen check, so a screen may use a flag or component the same change adds.
+
+## 0.3.0
+
+### Minor Changes
+
+- `garage publish` checks everything against the platform before it writes anything, so a publish is never half done. `garage check --remote` checks screens against the graph as it would be with this repo's schema, so a screen may use a field the same change adds.
+
 ## 0.2.1
 
 ### Patch Changes

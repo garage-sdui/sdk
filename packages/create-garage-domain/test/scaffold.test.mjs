@@ -24,6 +24,13 @@ describe('create-garage-domain', () => {
     assert.equal(create(cwd, 'Bad Name').status, 1);
   });
 
+  it('reads the name after an option that takes a value', () => {
+    const cwd = workspace();
+    const r = create(cwd, '--graph-port', '5800', 'fuel');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(readFileSync(join(cwd, 'domain-fuel', 'deploy', 'compose.yml'), 'utf8'), /127\.0\.0\.1:5800:5800/);
+  });
+
   for (const flavour of ['node', 'spring']) {
     it(`makes a ${flavour} domain with the name filled in everywhere`, () => {
       const cwd = workspace();

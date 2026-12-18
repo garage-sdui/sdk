@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Makes a new domain repo next to the others: npm create garage-domain <name> [--spring] [--dir <folder>]
+// Makes a new domain repo next to the others:
+//   npm create garage-domain <name> [--spring] [--dir <folder>] [--graph-port <port>] [--service-port <port>]
 //
 // It starts with one module, one screen, a subgraph and a backend that answer at once, the Docker image,
 // the deploy file the stack picks up by itself, the tests and the CI file. --spring makes the backend a
@@ -11,7 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const name = args.find((a) => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--dir');
+// Options that take a value; the value is not the repo's name.
+const withValue = new Set(['--dir', '--graph-port', '--service-port']);
+const name = args.find((a, i) => !a.startsWith('--') && !withValue.has(args[i - 1]));
 const flag = (n) => args.includes(`--${n}`);
 const option = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
 

@@ -38,6 +38,7 @@
           {
             "name": "first",
             "in": "query",
+            "description": "How many, from 1 to 50 (default 20).",
             "schema": {
               "type": "integer"
             }
@@ -45,6 +46,15 @@
           {
             "name": "after",
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-garage-permissions",
+            "in": "header",
+            "required": false,
+            "description": "The signed-in person's permissions, comma-separated. Reading needs __name__:read.",
             "schema": {
               "type": "string"
             }
@@ -63,6 +73,16 @@
           },
           "401": {
             "description": "No secret, or no business",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The person may not read items",
             "content": {
               "application/json": {
                 "schema": {

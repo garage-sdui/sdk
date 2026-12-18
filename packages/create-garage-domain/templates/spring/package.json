@@ -11,10 +11,12 @@
     "page:new": "node scripts/page-new.mjs",
     "test": "mvn -B test",
     "build": "mvn -B -DskipTests package",
-    "image": "node scripts/image.mjs"
+    "image": "node scripts/image.mjs",
+    "docker:dev": "node ../stack/scripts/stack.mjs dev domain-__name__",
+    "docker:debug": "node ../stack/scripts/stack.mjs debug domain-__name__"
   },
   "devDependencies": {
-    "@garage/cli": "^0.2.1",
+    "@garage/cli": "^0.3.0",
     "@garage/screen-schema": "^0.1.0"
   }
 }

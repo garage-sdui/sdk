@@ -17,6 +17,7 @@ services:
   # Publishes this team's schema, module file and screens. It retries until the platform is up and the other
   # teams' schemas are in, because a screen may use a field another team owns.
   __name__-publish:
+    mem_limit: 256m
     image: localhost:5001/garage/__name__-publish:${IMAGE_TAG:-dev}
     pull_policy: missing
     command: sh -c 'for i in $$(seq 1 40); do npx garage publish && exit 0; sleep 4; done; exit 1'

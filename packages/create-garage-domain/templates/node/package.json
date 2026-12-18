@@ -12,10 +12,12 @@
     "page:new": "node scripts/page-new.mjs",
     "image": "node scripts/image.mjs",
     "start:service": "node dist/service/src/server.js",
-    "start:graph": "node dist/graph/src/server.js"
+    "start:graph": "node dist/graph/src/server.js",
+    "docker:dev": "node ../stack/scripts/stack.mjs dev domain-__name__",
+    "docker:debug": "node ../stack/scripts/stack.mjs debug domain-__name__"
   },
   "dependencies": {
-    "@garage/cli": "^0.2.1",
+    "@garage/cli": "^0.3.0",
     "@garage/screen-schema": "^0.1.0",
     "@garage/subgraph-kit": "^0.1.0",
     "express": "^5.1.0",
