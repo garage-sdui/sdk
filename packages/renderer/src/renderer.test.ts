@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { componentTable, specFor } from '@garage/screen-schema';
 import { problemFor, createBusy, createStore, initialState, isVisible, resolveProps, runActions, sanitize, type AppActions } from './index.js';
 
 const layout = { root: 'a', elements: { a: { type: 'Stack', props: {}, children: ['b', 'c'] }, b: { type: 'Future', props: {}, fallback: { type: 'Text', props: { text: 'old' } } }, c: { type: 'Nope', props: {} } } };
@@ -9,6 +10,13 @@ describe('renderer', () => {
     expect(safe.elements.b?.type).toBe('Text');
     expect(safe.elements.a?.children).toEqual(['b']);
     expect(safe.elements.c).toBeUndefined();
+  });
+  it('draws the fallback the server keeps on a team component, when this app was built without it', () => {
+    const table = componentTable([{ type: 'VinCard', description: 'A vehicle card.', since: '1.1.0', propsSchema: { properties: { vin: {} } }, fallback: { type: 'Text', props: { text: 'Update the app.' } } }]);
+    const sent = specFor({ root: 'a', elements: { a: { type: 'VinCard', props: { vin: 'X' } } } }, '1.1.0', table, () => true);
+    const safe = sanitize(sent as never, (t) => t !== 'VinCard');
+    expect(safe.elements.a).toMatchObject({ type: 'Text', props: { text: 'Update the app.' } });
+    expect(safe.issues).toEqual([]);
   });
   it('stops loops', () => {
     const loop = { root: 'a', elements: { a: { type: 'Stack', props: {}, children: ['b'] }, b: { type: 'Stack', props: {}, children: ['a'] } } };

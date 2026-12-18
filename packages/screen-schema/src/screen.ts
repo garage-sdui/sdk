@@ -138,22 +138,36 @@ export function minRendererFor(layout: { elements: Record<string, Drawable> }, t
   return min;
 }
 
-function drawableFor(element: Drawable, renderer: string, table: ComponentTable, depth = 0): { type: string; props: unknown } | undefined {
+/**
+ * Which team components an app has, from the list it sends in its context. Core components are always there.
+ * Without a list (an app from before apps sent one), every team component counts as there, as it did then.
+ */
+export type HasComponent = (type: string) => boolean;
+const NO_TEAM_COMPONENTS: HasComponent = () => false;
+const isThere = (type: string, table: ComponentTable, has: HasComponent | undefined) => !table[type]?.team || !has || has(type);
+
+function drawableFor(element: Drawable, renderer: string, table: ComponentTable, has: HasComponent | undefined, depth = 0): { type: string; props: unknown } | undefined {
   const own = elementSince(element, table);
-  if (own && compareVersions(renderer, own) >= 0) return { type: element.type, props: element.props };
+  if (own && compareVersions(renderer, own) >= 0 && isThere(element.type, table, has)) return { type: element.type, props: element.props };
   if (depth >= MAX_FALLBACKS) return undefined;
   const next = chainOf(element, table);
-  return next ? drawableFor(next, renderer, table, depth + 1) : undefined;
+  return next ? drawableFor(next, renderer, table, has, depth + 1) : undefined;
 }
 
-/** A layout as one renderer version should get it: parts it is too old for become their fallbacks. */
-export function specFor<L extends { elements: Record<string, ScreenElement> }>(layout: L, renderer: string, table: ComponentTable = componentTable()): L {
+/**
+ * A layout as one app should get it. Parts its renderer is too old for, and team components it wasn't built
+ * with, become their fallbacks. A team component that stays keeps a fallback made only of core components, so
+ * an app that lacks it after all (it said so wrongly, or sent no list) still draws something.
+ */
+export function specFor<L extends { elements: Record<string, ScreenElement> }>(layout: L, renderer: string, table: ComponentTable = componentTable(), has?: HasComponent): L {
   const elements = Object.fromEntries(
     Object.entries(layout.elements).map(([id, element]) => {
       const { fallback: _drop, ...rest } = element;
       void _drop;
-      const drawn = drawableFor(element, renderer, table);
-      return [id, drawn ? { ...rest, type: drawn.type, props: drawn.props as Record<string, unknown> } : rest];
+      const drawn = drawableFor(element, renderer, table, has);
+      if (!drawn) return [id, rest];
+      const instead = table[drawn.type]?.team ? drawableFor(element, renderer, table, NO_TEAM_COMPONENTS) : undefined;
+      return [id, { ...rest, type: drawn.type, props: drawn.props as Record<string, unknown>, ...(instead && { fallback: { type: instead.type, props: instead.props as Record<string, unknown> } }) }];
     }),
   );
   return { ...layout, elements };

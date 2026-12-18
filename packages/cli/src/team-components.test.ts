@@ -46,5 +46,15 @@ describe('garage-team-components', () => {
     writeFileSync(join(app, 'package.json'), '{}');
     run(app, '--kind', 'web');
     expect(readFileSync(join(app, 'src/team/index.ts'), 'utf8')).toContain('export {};');
+    expect(readFileSync(join(app, 'src/team/types.ts'), 'utf8')).toContain('TEAM_COMPONENTS: readonly string[] = [];');
+  });
+
+  it('lists the component types the installed packages declare, for the app to send with its requests', () => {
+    const app = appWith(['vehicles', 'upkeep', 'parts']);
+    const scope = join(app, 'node_modules', '@garage-teams');
+    writeFileSync(join(scope, 'vehicles', 'components.json'), JSON.stringify([{ type: 'VinCard' }, { type: 'PlateBadge' }]));
+    writeFileSync(join(scope, 'upkeep', 'components.json'), JSON.stringify([{ type: 'ServiceTimeline' }]));
+    run(app, '--kind', 'web');
+    expect(readFileSync(join(app, 'src/team/types.ts'), 'utf8')).toContain('TEAM_COMPONENTS: readonly string[] = ["PlateBadge","ServiceTimeline","VinCard"];');
   });
 });

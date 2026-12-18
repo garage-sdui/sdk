@@ -102,12 +102,13 @@ export interface TeamComponent {
   container?: boolean;
 }
 
-export type ComponentTable = Record<string, Pick<ComponentDef, 'since' | 'fallback' | 'propsSince' | 'container'>>;
+/** What the version logic knows of a component. `team` marks one a team owns, which an app has only if it was built with it. */
+export type ComponentTable = Record<string, Pick<ComponentDef, 'since' | 'fallback' | 'propsSince' | 'container'> & { team?: true }>;
 
 /** The core components plus any team components, in the shape the version logic needs. */
 export function componentTable(extra: readonly TeamComponent[] = []): ComponentTable {
   const table: ComponentTable = Object.fromEntries(Object.entries(components).map(([type, d]) => [type, { since: d.since, ...(d.fallback && { fallback: d.fallback }), ...(d.propsSince && { propsSince: d.propsSince }), ...(d.container && { container: d.container }) }]));
-  for (const team of extra) table[team.type] = { since: team.since, fallback: team.fallback, ...(team.container && { container: true }) };
+  for (const team of extra) table[team.type] = { since: team.since, fallback: team.fallback, team: true, ...(team.container && { container: true }) };
   return table;
 }
 

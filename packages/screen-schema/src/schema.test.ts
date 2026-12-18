@@ -64,6 +64,40 @@ describe('versions', () => {
   });
 });
 
+describe('team components', () => {
+  const vinCard = { type: 'VinCard', description: 'A vehicle card.', since: '1.1.0', propsSchema: { properties: { vin: {} }, required: ['vin'] }, fallback: { type: 'Text', props: { text: 'Update the app to see this card.' } } };
+  const table = componentTable([vinCard]);
+  const layout = { root: 'a', elements: { a: { type: 'VinCard', props: { vin: { $state: '/v/vin' } } } } };
+  type Out = { elements: Record<string, { type: string; props: Record<string, unknown>; fallback?: { type: string; props: Record<string, unknown> } }> };
+
+  it('become their fallback for an app that was not built with them', () => {
+    const out = specFor(layout, '1.1.0', table, (type) => ['OtherCard'].includes(type)) as Out;
+    expect(out.elements.a).toMatchObject({ type: 'Text', props: { text: 'Update the app to see this card.' } });
+    expect(out.elements.a!.fallback).toBeUndefined();
+  });
+
+  it('are sent to an app that has them, with a core fallback in case it does not after all', () => {
+    const out = specFor(layout, '1.1.0', table, (type) => type === 'VinCard') as Out;
+    expect(out.elements.a!.type).toBe('VinCard');
+    expect(out.elements.a!.fallback).toEqual({ type: 'Text', props: { text: 'Update the app to see this card.' } });
+  });
+
+  it('are sent with that fallback to an app that sends no list, as apps did before', () => {
+    const out = specFor(layout, '1.1.0', table) as Out;
+    expect(out.elements.a!.type).toBe('VinCard');
+    expect(out.elements.a!.fallback?.type).toBe('Text');
+  });
+
+  it('still follow the renderer version first', () => {
+    expect((specFor(layout, '1.0.0', table, () => true) as Out).elements.a!.type).toBe('Text');
+  });
+
+  it('leave core components without a fallback field', () => {
+    const core = { root: 'a', elements: { a: { type: 'Text', props: { text: 'x' } } } };
+    expect((specFor(core, '1.1.0', table, () => false) as Out).elements.a!.fallback).toBeUndefined();
+  });
+});
+
 describe('what a person may not have', () => {
   it('is removed with everything under it, and flags work the same way', () => {
     const layout = { root: 'a', elements: { a: { type: 'Stack', props: {}, children: ['b', 'c'] }, b: { type: 'Text', props: { text: 'x' }, requires: 'extras:license' }, c: { type: 'Text', props: { text: 'y' }, flag: 'sample-costs' } } } as never;
