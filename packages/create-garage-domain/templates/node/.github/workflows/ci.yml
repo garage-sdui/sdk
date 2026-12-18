@@ -1,0 +1,29 @@
+# Pull request checks for this team's repo: types, screens and the module file, the service tests, and the
+# schema checked against the live graph (joins the others, only adds, breaks no screen).
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      # The company npm registry holds the @garage packages (set NPM_REGISTRY_URL and NPM_TOKEN in the repository).
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+      # Needs the subgraph registry of the environment you check against.
+      - name: Schema against the live graph
+        if: ${{ vars.GARAGE_GRAPH_URL != '' }}
+        run: npx garage check --remote
+        env:
+          GARAGE_GRAPH_URL: ${{ vars.GARAGE_GRAPH_URL }}
+          GARAGE_SCREENS_URL: ${{ vars.GARAGE_SCREENS_URL }}
+          GARAGE_IDENTITY_URL: ${{ vars.GARAGE_IDENTITY_URL }}

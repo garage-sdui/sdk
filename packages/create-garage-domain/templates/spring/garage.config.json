@@ -1,0 +1,13 @@
+{
+  "team": "team-__name__",
+  "modules": [
+    "module.json"
+  ],
+  "screens": "screens",
+  "graph": {
+    "name": "__name__",
+    "schema": "graph/schema.graphql",
+    "url": "http://__name__:__GRAPH_PORT__/graphql"
+  },
+  "components": "components/components.json"
+}

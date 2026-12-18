@@ -349,6 +349,8 @@ importers:
         specifier: 'catalog:'
         version: 3.2.7(@types/node@24.19.5)(jsdom@26.1.0(supports-color@8.1.1))(supports-color@8.1.1)(terser@5.51.4)
 
+  packages/create-garage-domain: {}
+
   packages/design-tokens:
     devDependencies:
       '@types/node':
