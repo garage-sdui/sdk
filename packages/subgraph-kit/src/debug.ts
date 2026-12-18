@@ -6,7 +6,7 @@
  *   http      every call a service makes to a REST service or to the registry: the path, the status, the answer
  *   all       both
  *
- * `npm run docker:dev -- --debug` turns on graphql; `--debug=all` both. A server-rendered page makes its calls on the
+ * GARAGE_DEBUG=graphql turns on the graphql calls; GARAGE_DEBUG=all both. A server-rendered page makes its calls on the
  * server, where the browser's network tab cannot see them. This is where they show.
  *
  * It needs only `graphql`, so the Next.js apps can import it (`@garage/subgraph-kit/debug`) without the rest of the kit.
