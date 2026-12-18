@@ -44,7 +44,10 @@ if (!graphPort) for (graphPort = 5700; taken.has(graphPort) || taken.has(graphPo
 const servicePort = Number(option('service-port', graphPort + 10));
 
 const Name = name[0].toUpperCase() + name.slice(1);
+// Under the stack's debug command a service's debugger is on its own port plus 4000.
 const replace = (text) => text
+  .replaceAll('__SERVICE_DEBUG_PORT__', String(servicePort + 4000))
+  .replaceAll('__GRAPH_DEBUG_PORT__', String(graphPort + 4000))
   .replaceAll('__SERVICE_PORT__', String(servicePort))
   .replaceAll('__GRAPH_PORT__', String(graphPort))
   .replaceAll('__NAME__', name.toUpperCase())

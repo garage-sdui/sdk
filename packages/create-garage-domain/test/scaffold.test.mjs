@@ -32,7 +32,7 @@ describe('create-garage-domain', () => {
       const dir = join(cwd, 'domain-fuel');
       for (const f of files(dir)) {
         const text = readFileSync(f, 'utf8');
-        assert.doesNotMatch(text, /__(name|Name|NAME|SERVICE_PORT|GRAPH_PORT)__/, `${f} still has a placeholder`);
+        assert.doesNotMatch(text, /__(name|Name|NAME|SERVICE_PORT|GRAPH_PORT|SERVICE_DEBUG_PORT|GRAPH_DEBUG_PORT)__/, `${f} still has a placeholder`);
         assert.doesNotMatch(f, /__name__/, `${f} was not renamed`);
       }
       assert.ok(existsSync(join(dir, '.gitignore')) && existsSync(join(dir, '.npmrc')) && existsSync(join(dir, '.dockerignore')));
@@ -41,6 +41,11 @@ describe('create-garage-domain', () => {
       assert.equal(JSON.parse(readFileSync(join(dir, 'garage.config.json'), 'utf8')).team, 'team-fuel');
       assert.equal(JSON.parse(readFileSync(join(dir, 'module.json'), 'utf8')).id, 'fuel');
       assert.match(readFileSync(join(dir, 'deploy', 'compose.yml'), 'utf8'), /garage\/fuel(-publish)?:/);
+      // dev and debug: the repo's own files by ${REPO_DOMAIN_FUEL}, and a debugger on the service's port plus 4000.
+      const dev = readFileSync(join(dir, 'deploy', 'compose.dev.yml'), 'utf8');
+      assert.match(dev, /\$\{REPO_DOMAIN_FUEL\}\/screens/);
+      const port = Number(/127\.0\.0\.1:(\d+):\1/.exec(readFileSync(join(dir, 'deploy', 'compose.yml'), 'utf8'))[1]);
+      assert.match(dev, new RegExp(`127\\.0\\.0\\.1:${port + 4000}:(9229|5005)`));
       if (flavour === 'spring') assert.ok(existsSync(join(dir, 'src/main/java/dev/garage/fuel/Federation.java')));
       else assert.ok(existsSync(join(dir, 'service/src/server.ts')));
     });
