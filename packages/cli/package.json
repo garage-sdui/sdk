@@ -1,9 +1,10 @@
 {
   "name": "@garage/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "bin": {
-    "garage": "dist/cli.js"
+    "garage": "dist/cli.js",
+    "garage-team-components": "dist/team-components.js"
   },
   "main": "dist/cli.js",
   "files": [

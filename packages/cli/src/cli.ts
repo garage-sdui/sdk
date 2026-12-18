@@ -18,6 +18,7 @@ interface Config {
 
 const env = process.env;
 const screensUrl = env.GARAGE_SCREENS_URL ?? 'http://127.0.0.1:5410';
+const graphUrl = env.GARAGE_GRAPH_URL ?? 'http://127.0.0.1:5405';
 const identityUrl = env.GARAGE_IDENTITY_URL ?? 'http://127.0.0.1:5430';
 
 const args = process.argv.slice(2);
@@ -64,8 +65,10 @@ async function token(): Promise<string> {
   return ((await response.json()) as { token: string }).token;
 }
 
+/** The graph belongs to the subgraph registry; modules and screens belong to the screen service. */
 async function call(method: string, path: string, body: unknown, bearer: string) {
-  const response = await fetch(`${screensUrl}/registry${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, ...(body !== undefined && { body: JSON.stringify(body) }) }).catch((e: Error) => fail(`Could not reach the screen service at ${screensUrl}: ${e.message}`));
+  const [base, who] = path.startsWith('/graph') ? [graphUrl, 'the subgraph registry'] : [screensUrl, 'the screen service'];
+  const response = await fetch(`${base}/registry${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, ...(body !== undefined && { body: JSON.stringify(body) }) }).catch((e: Error) => fail(`Could not reach ${who} at ${base}: ${e.message}`));
   const json = (await response.json().catch(() => ({}))) as { message?: string; problems?: string[] };
   return { ok: response.ok, status: response.status, json };
 }
@@ -101,6 +104,11 @@ async function checkRemote(): Promise<string[]> {
   const { modules, screens } = load();
   const problems: string[] = [];
   void modules;
+  // The schema is checked against the live graph before it is published: it must join, only add, and break no screen.
+  if (config.graph) {
+    const answer = await call('POST', `/graph/${config.graph.name}/check`, { sdl: readFileSync(config.graph.schema, 'utf8'), url: config.graph.url }, bearer);
+    if (!answer.ok) problems.push(`schema "${config.graph.name}": ${answer.json.message}${(answer.json.problems ?? []).map((p) => `\n  - ${p}`).join('')}`);
+  }
   for (const s of screens) {
     const answer = await call('POST', '/check', { file: s.body }, bearer);
     if (!answer.ok) return [`The check failed: ${answer.json.message ?? answer.status}`];
