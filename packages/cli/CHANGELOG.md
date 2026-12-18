@@ -1,5 +1,11 @@
 # @garage/cli
 
+## 0.2.1
+
+### Patch Changes
+
+- `garage-team-components` finds the team packages in a folder above the app, as in a workspace.
+
 ## 0.2.0
 
 ### Minor Changes

@@ -5,7 +5,7 @@
 //   garage-team-components --kind web --dir src/team
 //   garage-team-components --kind native --dir src/team
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const args = process.argv.slice(2);
 const option = (name: string, fallback: string) => {
@@ -19,8 +19,16 @@ if (kind !== 'web' && kind !== 'native') {
 }
 const dir = option('dir', 'src/team');
 const registerFrom = kind === 'web' ? '@garage/components-web' : '@garage/components-native';
-const scope = join(process.cwd(), 'node_modules', '@garage-teams');
-const teams = existsSync(scope) ? readdirSync(scope).filter((name) => !name.startsWith('.')).sort() : [];
+/** The nearest node_modules/@garage-teams, here or above (a workspace keeps its packages at the top). */
+function findScope(): string | undefined {
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    const scope = join(dir, 'node_modules', '@garage-teams');
+    if (existsSync(scope)) return scope;
+    if (dirname(dir) === dir) return undefined;
+  }
+}
+const scope = findScope();
+const teams = scope ? readdirSync(scope).filter((name) => !name.startsWith('.')).sort() : [];
 
 const lines = [
   "// Made by garage-team-components from the @garage-teams/* packages installed in this app. Do not edit.",

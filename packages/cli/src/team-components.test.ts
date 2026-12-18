@@ -33,6 +33,14 @@ describe('garage-team-components', () => {
     expect(out).toContain("'@garage-teams/vehicles/native'");
   });
 
+  it('finds the packages in a folder above, as in a workspace', () => {
+    const top = appWith(['vehicles']);
+    const app = join(top, 'apps', 'studio');
+    mkdirSync(app, { recursive: true });
+    run(app, '--kind', 'web');
+    expect(readFileSync(join(app, 'src/team/index.ts'), 'utf8')).toContain("'@garage-teams/vehicles/web'");
+  });
+
   it('writes an empty file when no team has published components', () => {
     const app = appWith([]);
     writeFileSync(join(app, 'package.json'), '{}');
