@@ -1,5 +1,11 @@
 # @garage/registry
 
+## 0.4.0
+
+### Minor Changes
+
+- 861664e: `pickVersion` takes an optional `accepts` test on the viewer. A version it refuses is passed over like one the app's renderer is too old for: the rolling version gives way to the live one, the live one to the newest older published one that fits.
+
 ## 0.3.5
 
 ### Patch Changes
