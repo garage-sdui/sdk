@@ -11,7 +11,8 @@ from the npm registry.
 | `@garage/design-tokens` | Colours, spacing, type: one source for web and phone |
 | `@garage/subgraph-kit` | Writing a Node subgraph: token checks, tracing, errors, the contract tests |
 | `@garage/registry` | The versioned store of screens and documents (DynamoDB, file or memory) |
-| `@garage/cli` | The `garage` command (`check`, `publish`, `lint`, `pull`) and `garage-team-components` |
+| `@garage/cli` | The `garage` command: `check`, `publish`, `lint`, `pull`, and for environments `diff`, `promote`, `rollback`, `rollout`, `preview` |
+| `@garage/contracts` | The contract of every component (`contracts/<team>/<Name>.v1.json`): its props, its fallback, and the types generated from them |
 | `@garage/sample` | A made-up module the platform's own tests use |
 | `create-garage-domain` | `npm create garage-domain <name> [--spring]` |
 
