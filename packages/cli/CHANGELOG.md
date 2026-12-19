@@ -1,5 +1,11 @@
 # @garage/cli
 
+## 0.5.0
+
+### Minor Changes
+
+- Environments in the command line: `garage publish --env <name>` releases this commit's screens (with the repository and commit they came from), `garage diff --from <env> --to <env>` shows what differs, `garage promote --from <env> --to <env>` copies what is live in one to the other (the same hash, nothing rebuilt; `--percent N` rolls it out to a share first, `--dry-run` only lists), and `garage rollback <screen> --env <env>` goes back to an earlier version. Environments are listed in `garage.config.json` under `environments`.
+
 ## 0.4.2
 
 ### Patch Changes

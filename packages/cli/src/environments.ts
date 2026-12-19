@@ -1,0 +1,31 @@
+export const ENV_NAMES = ['dev', 'staging', 'prod'] as const;
+export type EnvName = (typeof ENV_NAMES)[number];
+
+export interface ResolvedEnv {
+  name: EnvName;
+  /** The screen service of that environment. */
+  screens: string;
+  /** Its identity service, when it is not the one the command line already uses. */
+  identity: string | undefined;
+}
+
+/** Where an environment is: `environments` in garage.config.json, or GARAGE_ENV_<NAME>_URL (and _IDENTITY_URL). */
+export function resolveEnv(name: string, config: { environments?: Record<string, string> }, env: Record<string, string | undefined>): ResolvedEnv {
+  if (!(ENV_NAMES as readonly string[]).includes(name)) throw new Error(`"${name}" is not an environment. Use one of: ${ENV_NAMES.join(', ')}.`);
+  const upper = name.toUpperCase();
+  const screens = env[`GARAGE_ENV_${upper}_URL`] ?? config.environments?.[name];
+  if (!screens) throw new Error(`Where is "${name}"? Add it to "environments" in garage.config.json, or set GARAGE_ENV_${upper}_URL.`);
+  return { name: name as EnvName, screens: screens.replace(/\/+$/, ''), identity: env[`GARAGE_ENV_${upper}_IDENTITY_URL`] };
+}
+
+/** The repository, commit and pull request a release came from: a GitHub run says so; else git does. */
+export function provenanceFrom(env: Record<string, string | undefined>, git: (args: string[]) => string | undefined): { repo: string; commit: string; pr?: number } | undefined {
+  if (env.GITHUB_REPOSITORY && env.GITHUB_SHA) {
+    const pr = /^refs\/pull\/(\d+)\//.exec(env.GITHUB_REF ?? '')?.[1];
+    return { repo: env.GITHUB_REPOSITORY, commit: env.GITHUB_SHA, ...(pr && { pr: Number(pr) }) };
+  }
+  const remote = git(['remote', 'get-url', 'origin']);
+  const repo = remote ? /[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(remote.trim())?.[1] : undefined;
+  const commit = git(['rev-parse', 'HEAD'])?.trim();
+  return repo && commit ? { repo, commit } : undefined;
+}

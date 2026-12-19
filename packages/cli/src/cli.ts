@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { provenanceFrom, resolveEnv, type ResolvedEnv } from './environments.js';
+import { diffLive, planPromotion, type LiveEntry } from './promote.js';
+import { execFileSync } from 'node:child_process';
 import { checkModuleFile, checkScreenFile, ModuleFile, registryKey, ScreenFile, type TeamComponent } from '@garage/screen-schema';
 
 /** garage.config.json, in a team's repo. */
@@ -14,6 +17,8 @@ interface Config {
   graph?: { name: string; schema: string; url: string };
   /** Team components, as published definitions. */
   components?: string;
+  /** Where each environment's screen service is: dev, staging, prod. */
+  environments?: Record<string, string>;
 }
 
 const env = process.env;
@@ -66,11 +71,44 @@ async function token(): Promise<string> {
 }
 
 /** The graph belongs to the subgraph registry; modules and screens belong to the screen service. */
-async function call(method: string, path: string, body: unknown, bearer: string) {
-  const [base, who] = path.startsWith('/graph') ? [graphUrl, 'the subgraph registry'] : [screensUrl, 'the screen service'];
+async function call(method: string, path: string, body: unknown, bearer: string, at?: string) {
+  const [base, who] = at ? [at, 'the screen service'] : path.startsWith('/graph') ? [graphUrl, 'the subgraph registry'] : [screensUrl, 'the screen service'];
   const response = await fetch(`${base}/registry${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, ...(body !== undefined && { body: JSON.stringify(body) }) }).catch((e: Error) => fail(`Could not reach ${who} at ${base}: ${e.message}`));
   const json = (await response.json().catch(() => ({}))) as { message?: string; problems?: string[] };
   return { ok: response.ok, status: response.status, json };
+}
+
+const git = (gitArgs: string[]) => {
+  try {
+    return execFileSync('git', gitArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return undefined;
+  }
+};
+
+/** An environment named on the command line: where it is, or why it cannot be found. */
+function environment(name: string | undefined, what = '--env'): ResolvedEnv {
+  if (!name) return fail(`Say which environment: ${what} dev`);
+  try {
+    return resolveEnv(name, config, env);
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+}
+
+async function tokenFor(e: ResolvedEnv): Promise<string> {
+  if (!e.identity) return token();
+  const response = await fetch(`${e.identity}/service-token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: config.team, secret: env[`GARAGE_ENV_${e.name.toUpperCase()}_SECRET`] ?? env.GARAGE_TEAM_SECRET ?? 'local-team-secret' }) }).catch(() => undefined);
+  if (!response?.ok) return fail(`Could not sign in to ${e.name} as ${config.team}. (${e.identity})`);
+  return ((await response.json()) as { token: string }).token;
+}
+
+const fromScope = (scope: string | undefined) => (entry: LiveEntry) => !scope || entry.key === scope || entry.key.split('.')[0] === scope;
+
+async function liveIn(e: ResolvedEnv, bearer: string): Promise<LiveEntry[]> {
+  const r = await call('GET', '/live', undefined, bearer, e.screens);
+  if (!r.ok) return fail(`Could not read what is live in ${e.name}: ${r.json.message ?? r.status}`);
+  return (r.json as unknown as { screens: LiveEntry[] }).screens;
 }
 
 /** Checks on this computer: no platform needed. */
@@ -154,6 +192,29 @@ async function main() {
       return fail('Fix these first. Nothing was published.');
     }
     const { modules, screens, components } = load();
+    const target = valueOf('env');
+    if (target !== undefined) {
+      // A release: the screens as this commit has them, made live in that environment, with where they came from.
+      const e = environment(target);
+      const bearerEnv = await tokenFor(e);
+      const origin = provenanceFrom(env, git);
+      for (const m of modules) {
+        const r = await call('PUT', `/modules/${m.body.id}`, { module: m.body }, bearerEnv, e.screens);
+        if (!r.ok) return fail(`✗ ${m.file}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
+      }
+      let refused = 0;
+      for (const s of screens) {
+        const r = await call('POST', '/releases', { file: s.body, ...(origin && { provenance: origin }) }, bearerEnv, e.screens);
+        if (!r.ok) {
+          refused += 1;
+          console.error(`✗ ${relative(process.cwd(), s.file)}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
+          continue;
+        }
+        const out = r.json as unknown as { result: string; version: number };
+        say(`${out.result === 'same' ? '·' : '✓'} ${relative(process.cwd(), s.file)}: ${out.result === 'same' ? `unchanged (version ${out.version})` : `live in ${e.name} as version ${out.version}`}`);
+      }
+      return refused > 0 ? fail(`${refused} screen${refused === 1 ? '' : 's'} was refused by ${e.name}. The rest were released.`) : undefined;
+    }
     // With --rollout 10 a changed screen goes to 10% of people first, not to nobody (a draft) or everybody.
     const rollout = valueOf('rollout') === undefined ? undefined : Number(valueOf('rollout'));
     if (rollout !== undefined && (!Number.isInteger(rollout) || rollout < 1 || rollout > 99)) return fail('--rollout takes a share from 1 to 99, for example: garage publish --rollout 10');
@@ -195,6 +256,66 @@ async function main() {
     return;
   }
 
+  if (command === 'diff') {
+    const a = environment(valueOf('from'), '--from');
+    const b = environment(valueOf('to'), '--to');
+    const scope = args[1] && !args[1].startsWith('--') ? args[1] : undefined;
+    const lines = diffLive((await liveIn(a, await tokenFor(a))).filter(fromScope(scope)), (await liveIn(b, await tokenFor(b))).filter(fromScope(scope)));
+    const mark = { same: '=', changed: '~', 'only-from': '+', 'only-to': '-' } as const;
+    const note = { same: 'same', changed: `differs (${a.name} v${'{from}'} · ${b.name} v${'{to}'})`, 'only-from': `only in ${a.name}`, 'only-to': `only in ${b.name}` } as const;
+    for (const l of lines) say(`${mark[l.status]} ${l.key}  ${note[l.status].replace('{from}', String(l.from?.version)).replace('{to}', String(l.to?.version))}`);
+    const changed = lines.filter((l) => l.status !== 'same').length;
+    return say(changed === 0 ? `✓ ${a.name} and ${b.name} hold the same screens.` : `${changed} difference${changed === 1 ? '' : 's'}. garage promote --from ${a.name} --to ${b.name} copies what ${a.name} has.`);
+  }
+
+  if (command === 'promote') {
+    const a = environment(valueOf('from'), '--from');
+    const b = environment(valueOf('to'), '--to');
+    const percent = valueOf('percent') === undefined ? undefined : Number(valueOf('percent'));
+    if (percent !== undefined && (!Number.isInteger(percent) || percent < 1 || percent > 99)) return fail('--percent takes a share from 1 to 99.');
+    const scopeArg = args[1] && !args[1].startsWith('--') ? args[1] : undefined;
+    const mine = scopeArg ? [scopeArg] : load().modules.map((m) => m.body.id);
+    const inScope = (entry: LiveEntry) => mine.some((scope) => fromScope(scope)(entry));
+    const fromToken = await tokenFor(a);
+    const toToken = await tokenFor(b);
+    const source = (await liveIn(a, fromToken)).filter(inScope);
+    const target = (await liveIn(b, toToken)).filter(inScope);
+    const plan = planPromotion(source, target);
+    if (plan.length === 0) return say(`✓ Nothing to promote: ${b.name} already holds what ${a.name} has for ${mine.join(', ')}.`);
+    if (flag('dry-run')) return say(`Would promote from ${a.name} to ${b.name}:\n${plan.map((key) => `  ${key}`).join('\n')}`);
+    let refused = 0;
+    for (const key of plan) {
+      const got = await call('GET', `/screens/${key}`, undefined, fromToken, a.screens);
+      const { meta, versions } = got.json as unknown as { meta: { liveVersion: number }; versions: { version: number; file: unknown; hash: string }[] };
+      const live = versions?.find((v) => v.version === meta?.liveVersion);
+      if (!got.ok || !live) {
+        refused += 1;
+        console.error(`✗ ${key}: could not read it from ${a.name}`);
+        continue;
+      }
+      const r = await call('POST', '/releases', { file: live.file, hash: live.hash, promotedFrom: { env: a.name, version: live.version }, ...(percent && { percent }) }, toToken, b.screens);
+      if (!r.ok) {
+        refused += 1;
+        console.error(`✗ ${key}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
+        continue;
+      }
+      const out = r.json as unknown as { result: string; version: number };
+      say(`✓ ${key}: ${out.result === 'same' ? 'already there' : `${percent ? `rolling out to ${percent}% in` : 'live in'} ${b.name} as version ${out.version}`} (from ${a.name} version ${live.version})`);
+    }
+    return refused > 0 ? fail(`${refused} screen${refused === 1 ? '' : 's'} could not be promoted. The rest were.`) : undefined;
+  }
+
+  if (command === 'rollback') {
+    const key = args[1];
+    if (!key || key.startsWith('--')) return fail('Say which screen: garage rollback vehicles.detail --env prod');
+    const e = environment(valueOf('env'));
+    const to = valueOf('to') === undefined ? undefined : Number(valueOf('to'));
+    if (to !== undefined && (!Number.isInteger(to) || to < 1)) return fail('--to takes a version number.');
+    const r = await call('POST', `/screens/${key}/rollback`, to ? { to } : {}, await tokenFor(e), e.screens);
+    if (!r.ok) return fail(`✗ ${r.json.message}`);
+    return say(`✓ ${key} in ${e.name} is back on version ${(r.json as unknown as { liveVersion: number }).liveVersion}.`);
+  }
+
   if (command === 'lint') {
     // Who may import whom in this team repo. No platform needed.
     const { lint, teamRules } = await import('./lint.js');
@@ -220,7 +341,7 @@ async function main() {
     return say(`✓ wrote version ${live.version} to ${target}`);
   }
 
-  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file');
+  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file\ngarage publish --env <dev|staging|prod>   release this commit\'s screens to an environment, with where they came from\ngarage diff --from <env> --to <env> [module]   what differs between two environments\ngarage promote --from <env> --to <env> [module|screen] [--percent N] [--dry-run]   copy what is live in one environment to the next\ngarage rollback <screen> --env <env> [--to N]   go back to an earlier version');
   process.exit(command ? 1 : 0);
 }
 
