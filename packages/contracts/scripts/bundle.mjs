@@ -21,5 +21,6 @@ const problems = checkContracts(all);
 if (problems.length > 0) throw new Error(`The contracts are not valid:\n  ${problems.join('\n  ')}`);
 mkdirSync(join(here, '..', 'dist'), { recursive: true });
 writeFileSync(join(here, '..', 'dist', 'contracts.json'), `${JSON.stringify(all, null, 2)}\n`);
+writeFileSync(join(here, '..', 'dist', 'data.js'), `export const contracts = ${JSON.stringify(all)};\n`);
 writeFileSync(join(here, '..', 'dist', 'props.d.ts'), generateTypes(all));
 console.log(`contracts: ${all.length} bundled`);

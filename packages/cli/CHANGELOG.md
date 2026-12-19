@@ -1,5 +1,11 @@
 # @garage/cli
 
+## 0.4.2
+
+### Patch Changes
+
+- @garage/screen-schema@0.2.2
+
 ## 0.4.1
 
 ### Patch Changes

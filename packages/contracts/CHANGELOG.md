@@ -1,5 +1,11 @@
 # @garage/contracts
 
+## 0.2.2
+
+### Patch Changes
+
+- The contracts are held in a JavaScript module instead of read from a file, so a browser bundle (the web app, Studio) can include them.
+
 ## 0.2.1
 
 ### Patch Changes
