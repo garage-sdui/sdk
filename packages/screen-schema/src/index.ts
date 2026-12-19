@@ -7,3 +7,4 @@ export * from './check.js';
 export * from './module-check.js';
 export * from './format.js';
 export * from './params.js';
+export * from './core-contracts.js';

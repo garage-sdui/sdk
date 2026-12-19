@@ -15,11 +15,13 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "contracts:gen": "node scripts/gen-contracts.mjs"
   },
   "dependencies": {
     "zod": "catalog:",
-    "graphql": "catalog:"
+    "graphql": "catalog:",
+    "@garage/contracts": "workspace:*"
   },
   "devDependencies": {
     "typescript": "catalog:",
