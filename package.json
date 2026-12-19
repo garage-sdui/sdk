@@ -14,7 +14,8 @@
     "changeset": "changeset",
     "version": "changeset version",
     "release": "pnpm run build && changeset publish",
-    "contracts:gen": "pnpm --filter @garage/screen-schema run build && pnpm --filter @garage/screen-schema run contracts:gen && pnpm --filter @garage/contracts run build"
+    "contracts:gen": "pnpm --filter @garage/screen-schema run build && pnpm --filter @garage/screen-schema run contracts:gen && pnpm --filter @garage/contracts run build",
+    "contracts:release": "pnpm --filter @garage/contracts run build && node packages/contracts/scripts/bundle.mjs --snapshot"
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.0"

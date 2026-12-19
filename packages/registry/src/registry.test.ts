@@ -236,6 +236,49 @@ describe.each(backends)('environments on %s', (_name, make) => {
     expect(meta?.rolling).toMatchObject({ version: 2, percent: 50 });
   });
 
+  it('release of what is already rolling out at that share changes nothing, and at another share moves it', async () => {
+    const r = new Registry(await make());
+    await r.release(file('one'), ME, from);
+    await r.release(file('two'), ME, from, { percent: 10 });
+    const again = await r.release(file('two'), ME, from, { percent: 10 });
+    expect(again.result).toBe('same');
+    expect((await r.meta('sample.help'))?.rolling).toMatchObject({ version: 2, percent: 10 });
+    expect((await r.meta('sample.help'))?.liveVersion).toBe(1);
+    const wider = await r.release(file('two'), ME, from, { percent: 40 });
+    expect(wider.result).toBe('live');
+    expect((await r.meta('sample.help'))?.rolling).toMatchObject({ version: 2, percent: 40 });
+    expect((await r.versions('sample.help')).length).toBe(2);
+  });
+
+  it('release of content an older version holds, with a share, rolls that version out and leaves live alone', async () => {
+    const r = new Registry(await make());
+    await r.release(file('one'), ME, from);
+    await r.release(file('two'), ME, from);
+    await r.release(file('one'), ME, from, { percent: 20 });
+    const meta = await r.meta('sample.help');
+    expect(meta?.liveVersion).toBe(2);
+    expect(meta?.rolling).toMatchObject({ version: 1, percent: 20 });
+  });
+
+  it('release of content that only a retired version holds is refused, naming the version', async () => {
+    const r = new Registry(await make());
+    await r.release(file('one'), ME, from);
+    await r.release(file('two'), ME, from);
+    await r.retire('sample.help', 1, ME);
+    await expect(r.release(file('one'), ME, from)).rejects.toMatchObject({ code: 'INVALID', message: expect.stringContaining('version 1') });
+    expect((await r.live('sample.help'))?.version).toBe(2);
+  });
+
+  it('prod refuses to delete a screen, so its versions and audit trail stay', async () => {
+    const backend = await make();
+    const dev = new Registry(backend, undefined, { env: 'dev' });
+    await dev.release(file('one'), ME, from);
+    const prod = new Registry(backend, undefined, { env: 'prod' });
+    await prod.unpublish('sample.help', ME);
+    await expect(prod.remove('sample.help', ME)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect((await prod.versions('sample.help')).length).toBe(1);
+  });
+
   it('prod refuses create and save, and seeds, but allows a release and a rollback', async () => {
     const backend = await make();
     const dev = new Registry(backend, undefined, { env: 'dev' });

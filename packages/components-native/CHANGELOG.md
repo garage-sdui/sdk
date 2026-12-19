@@ -1,5 +1,14 @@
 # @garage/components-native
 
+## 0.2.4
+
+### Patch Changes
+
+- Updated dependencies
+  - @garage/contracts@0.2.3
+  - @garage/screen-schema@0.3.1
+  - @garage/renderer@0.1.6
+
 ## 0.2.3
 
 ### Patch Changes

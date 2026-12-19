@@ -57,10 +57,14 @@ export function safeSpace(name: string): string | undefined {
   return SPACE.test(s) ? s : undefined;
 }
 
-/** The space for this run: the pull request (pr-7) in a pull request run, else the branch. */
+/** The space for this run: the pull request (domain-vehicles-pr-7) in a pull request run, else the branch. */
 export function defaultSpace(env: Record<string, string | undefined>, git: (args: string[]) => string | undefined): string | undefined {
   const pr = /^refs\/pull\/(\d+)\//.exec(env.GITHUB_REF ?? '')?.[1];
-  if (pr && Number(pr) <= 999_999) return `pr-${Number(pr)}`;
+  if (pr && Number(pr) <= 999_999) {
+    // Pull request numbers are counted for each repository, so the repository is part of the name: two teams' pull request 3 are two spaces.
+    const repo = env.GITHUB_REPOSITORY?.split('/')[1];
+    return repo ? safeSpace(`${repo}-pr-${Number(pr)}`) : `pr-${Number(pr)}`;
+  }
   const branch = env.GITHUB_HEAD_REF || git(['branch', '--show-current'])?.trim();
   return branch ? safeSpace(branch) : undefined;
 }

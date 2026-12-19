@@ -1,5 +1,12 @@
 # @garage/renderer
 
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies
+  - @garage/screen-schema@0.3.1
+
 ## 0.1.5
 
 ### Patch Changes

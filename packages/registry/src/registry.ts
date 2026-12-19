@@ -290,6 +290,7 @@ export class Registry {
 
   /** Deletes a screen that is not live, with its versions. The change log stays. */
   async remove(key: string, actor: Actor, note = ''): Promise<void> {
+    this.notInProd('deleting a screen');
     this.guard(key, actor);
     const meta = await this.meta(key);
     if (!meta) throw new RegistryError('NOT_FOUND', `There is no screen "${key}".`);
@@ -320,12 +321,21 @@ export class Registry {
     const note = from.promotedFrom ? `Promoted from ${from.promotedFrom.env} version ${from.promotedFrom.version}` : from.provenance ? `Released from ${from.provenance.repo} ${from.provenance.commit.slice(0, 7)}` : 'Released';
     const meta = await this.meta(key);
     if (meta) {
-      const existing = (await this.versions(key)).find((v) => v.hash === hash);
+      const held = (await this.versions(key)).filter((v) => v.hash === hash);
+      const existing = held.find((v) => v.status !== 'retired');
       if (existing) {
+        // A share for a version that is not live yet: the same share again changes nothing, another share moves it.
+        const share = rollout && rollout.percent < 100 && meta.liveVersion > 0 && meta.liveVersion !== existing.version ? rollout.percent : undefined;
+        if (share !== undefined) {
+          if (meta.rolling?.version === existing.version && meta.rolling.percent === share) return { result: 'same', version: existing };
+          await this.publish(key, existing.version, actor, { percent: share, note });
+          return { result: 'live', version: (await this.version(key, existing.version))! };
+        }
         if (meta.liveVersion === existing.version && !meta.rolling) return { result: 'same', version: existing };
         await this.publish(key, existing.version, actor, { note });
         return { result: 'live', version: (await this.version(key, existing.version))! };
       }
+      if (held[0]) throw new RegistryError('INVALID', `"${key}" version ${held[0].version} holds this content and is retired, so it cannot be released again.`);
     }
     const extra: Origin = { ...(from.provenance && { provenance: from.provenance }), ...(from.promotedFrom && { promotedFrom: from.promotedFrom }) };
     try {

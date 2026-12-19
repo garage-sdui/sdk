@@ -1,6 +1,6 @@
 // Gathers every contract file under sdk/contracts into dist/contracts.json, checks the set, and writes the
 // props types the apps import. Runs after tsc, so it can use the built package.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkContracts, generateTypes } from '../dist/index.js';
@@ -17,10 +17,15 @@ for (const ns of readdirSync(root, { withFileTypes: true }).filter((d) => d.isDi
     all.push(contract);
   }
 }
-const problems = checkContracts(all);
+// contracts/released.json is what the last release held. A change may only add to it (optional props, new
+// components); anything else is a new major version. `pnpm contracts:release` writes it, after a release.
+const releasedFile = join(root, 'released.json');
+const previous = existsSync(releasedFile) ? JSON.parse(readFileSync(releasedFile, 'utf8')) : [];
+const problems = checkContracts(all, previous);
 if (problems.length > 0) throw new Error(`The contracts are not valid:\n  ${problems.join('\n  ')}`);
 mkdirSync(join(here, '..', 'dist'), { recursive: true });
 writeFileSync(join(here, '..', 'dist', 'contracts.json'), `${JSON.stringify(all, null, 2)}\n`);
 writeFileSync(join(here, '..', 'dist', 'data.js'), `export const contracts = ${JSON.stringify(all)};\n`);
 writeFileSync(join(here, '..', 'dist', 'props.d.ts'), generateTypes(all));
-console.log(`contracts: ${all.length} bundled`);
+if (process.argv.includes('--snapshot')) writeFileSync(releasedFile, `${JSON.stringify(all, null, 2)}\n`);
+console.log(`contracts: ${all.length} bundled${process.argv.includes('--snapshot') ? ', and written as the released set' : ''}`);

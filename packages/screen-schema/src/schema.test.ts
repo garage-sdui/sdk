@@ -54,6 +54,7 @@ describe('module files', () => {
     void _drop;
     expect(checkModuleFile(without).join()).toMatch(/repo/);
     expect(checkModuleFile({ ...module, repo: 'not a repo' }).join()).toMatch(/repo/);
+    for (const bad of ['acme/..', 'acme/.', '../acme', './x', 'acme/a/b', '/x']) expect(checkModuleFile({ ...module, repo: bad }).join(), bad).toMatch(/repo/);
     expect(checkModuleFile({ ...module, repo: 'acme/vehicles', screensDir: '../outside' }).join()).toMatch(/screensDir/);
     expect(checkModuleFile({ ...module, repo: 'acme/vehicles', screensDir: 'screens' })).toEqual([]);
     expect(ModuleFile.parse({ ...module, repo: 'acme/vehicles' }).screensDir).toBe('screens');

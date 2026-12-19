@@ -93,6 +93,8 @@ describe('preview space names', () => {
   it('is the pull request number in a pull request run, else the branch', () => {
     const git = (args: string[]) => (args[0] === 'branch' ? 'feat/new-help\n' : undefined);
     expect(defaultSpace({ GITHUB_REF: 'refs/pull/7/merge' }, git)).toBe('pr-7');
+    expect(defaultSpace({ GITHUB_REF: 'refs/pull/7/merge', GITHUB_REPOSITORY: 'acme/domain-vehicles' }, git)).toBe('domain-vehicles-pr-7');
+    expect(defaultSpace({ GITHUB_REF: 'refs/pull/3/merge', GITHUB_REPOSITORY: 'acme/domain-parts' }, git)).not.toBe(defaultSpace({ GITHUB_REF: 'refs/pull/3/merge', GITHUB_REPOSITORY: 'acme/domain-vehicles' }, git));
     expect(defaultSpace({ GITHUB_HEAD_REF: 'feat/Other' }, git)).toBe('feat-other');
     expect(defaultSpace({}, git)).toBe('feat-new-help');
     expect(defaultSpace({}, () => undefined)).toBeUndefined();

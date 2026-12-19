@@ -1,5 +1,13 @@
 # @garage/registry
 
+## 0.3.4
+
+### Patch Changes
+
+- A release of content that an older version holds can now be rolled out to a share (and the same share again changes nothing), and content only a retired version holds is refused with that version named. Production refuses to delete a screen. A change inside a contract version is checked against the last released set (`contracts/released.json`, written by `pnpm contracts:release`). A module's `repo` cannot name a parent folder. A preview space made in a pull request run is named for the repository too (`domain-vehicles-pr-3`).
+- Updated dependencies
+  - @garage/screen-schema@0.3.1
+
 ## 0.3.3
 
 ### Patch Changes
