@@ -11,5 +11,6 @@
     }
   ],
   "subgraph": "__name__",
+  "repo": "your-org/domain-__name__",
   "flags": []
 }

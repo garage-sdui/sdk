@@ -1,5 +1,13 @@
 # @garage/components-web
 
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies
+  - @garage/screen-schema@0.3.0
+  - @garage/renderer@0.1.5
+
 ## 0.2.2
 
 ### Patch Changes

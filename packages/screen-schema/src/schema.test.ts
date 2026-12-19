@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSchema } from 'graphql';
-import { checkModuleFile, checkScreenFile, componentTable, components, hasFromList, CORE_TYPES, covered, formatValue, keepOnly, minRendererFor, propProblems, pruneLayout, queryShape, specFor, statePaths } from './index.js';
+import { ModuleFile, checkModuleFile, checkScreenFile, componentTable, components, hasFromList, CORE_TYPES, covered, formatValue, keepOnly, minRendererFor, propProblems, pruneLayout, queryShape, specFor, statePaths } from './index.js';
 
 const base = {
   id: 'sample.detail', title: 'Item',
@@ -8,7 +8,7 @@ const base = {
   query: 'query ($id: ID!) { item(id: $id) { name notes(first: 5) { title } } }',
   layout: { root: 'page', elements: { page: { type: 'Stack', props: {}, children: ['t', 'list'] }, t: { type: 'Heading', props: { text: { $state: '/item/name' } } }, list: { type: 'DataList', props: { rows: { $state: '/item/notes' }, primary: 'title' } } } },
 };
-const module = { id: 'sample', owner: 'team-samples', screens: ['sample.detail'], nav: [], subgraph: 'sample', flags: ['sample-costs'] };
+const module = { id: 'sample', owner: 'team-samples', screens: ['sample.detail'], nav: [], subgraph: 'sample', repo: 'acme/samples', flags: ['sample-costs'] };
 const graph = buildSchema('type Note { title: String } type Item { name: String notes(first: Int!): [Note!] } type Query { item(id: ID!): Item }');
 
 describe('screen files', () => {
@@ -47,6 +47,16 @@ describe('module files', () => {
     expect(checkModuleFile(module)).toEqual([]);
     expect(checkModuleFile({ ...module, nav: [{ label: 'x', screen: 'sample.other' }] }).join()).toMatch(/not in screens/);
     expect(checkModuleFile({ ...module, flags: ['other-x'] }).join()).toMatch(/must start with/);
+  });
+
+  it('module needs a repo, so Studio knows where to open a pull request', () => {
+    const { repo: _drop, ...without } = module as typeof module & { repo?: string };
+    void _drop;
+    expect(checkModuleFile(without).join()).toMatch(/repo/);
+    expect(checkModuleFile({ ...module, repo: 'not a repo' }).join()).toMatch(/repo/);
+    expect(checkModuleFile({ ...module, repo: 'acme/vehicles', screensDir: '../outside' }).join()).toMatch(/screensDir/);
+    expect(checkModuleFile({ ...module, repo: 'acme/vehicles', screensDir: 'screens' })).toEqual([]);
+    expect(ModuleFile.parse({ ...module, repo: 'acme/vehicles' }).screensDir).toBe('screens');
   });
 });
 

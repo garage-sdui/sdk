@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { defaultSpace, firstArgument, provenanceFrom, resolveEnv, safeSpace, type ResolvedEnv } from './environments.js';
-import { diffLive, planPromotion, type LiveEntry } from './promote.js';
+import { diffLive, planPromotion, planRollout, type LiveEntry } from './promote.js';
 import { execFileSync } from 'node:child_process';
 import { checkModuleFile, checkScreenFile, ModuleFile, registryKey, ScreenFile } from '@garage/screen-schema';
 
@@ -28,7 +28,7 @@ const args = process.argv.slice(2);
 const command = args[0];
 const flag = (name: string) => args.includes(`--${name}`);
 /** The screen or module a command names, wherever it stands among the flags. */
-const subject = firstArgument(args, ['from', 'to', 'env', 'percent', 'rollout']);
+const subject = firstArgument(args, ['from', 'to', 'env', 'percent', 'rollout', 'version', 'space']);
 /** The value after a flag: --rollout 10 */
 const valueOf = (name: string) => { const at = args.indexOf(`--${name}`); return at >= 0 ? args[at + 1] : undefined; };
 const option = (name: string) => {
@@ -315,6 +315,24 @@ async function main() {
     return say(`✓ ${key} in ${e.name} is back on version ${(r.json as unknown as { liveVersion: number }).liveVersion}.`);
   }
 
+  if (command === 'rollout') {
+    // Widen what is rolling out (100 makes it live for everyone) or stop it. Needs no rebuild and no new release.
+    const key = subject;
+    if (!key) return fail('Say which screen: garage rollout vehicles.detail --env prod --percent 50');
+    const e = environment(valueOf('env'));
+    const bearer = await tokenFor(e);
+    const got = await call('GET', `/screens/${key}`, undefined, bearer, e.screens);
+    if (!got.ok) return fail(`✗ ${got.json.message ?? 'Not found'}`);
+    const meta = (got.json as unknown as { meta: { liveVersion: number; latestVersion: number; rolling?: { version: number; percent: number } } }).meta;
+    const percent = valueOf('percent') === undefined ? undefined : Number(valueOf('percent'));
+    const version = valueOf('version') === undefined ? undefined : Number(valueOf('version'));
+    const plan = planRollout(meta, { percent, stop: flag('stop'), version });
+    if ('error' in plan) return fail(plan.error);
+    const r = plan.action === 'stop' ? await call('POST', `/screens/${key}/stop-rollout`, {}, bearer, e.screens) : await call('POST', `/screens/${key}/publish`, { version: plan.version, ...(plan.percent < 100 && { percent: plan.percent }), note: `Rollout to ${plan.percent}% from the command line` }, bearer, e.screens);
+    if (!r.ok) return fail(`✗ ${r.json.message}`);
+    return say(plan.action === 'stop' ? `✓ ${key} in ${e.name}: the rollout is stopped; everyone is on version ${meta.liveVersion}.` : plan.percent === 100 ? `✓ ${key} in ${e.name}: version ${plan.version} is live for everyone.` : `✓ ${key} in ${e.name}: version ${plan.version} is rolling out to ${plan.percent}% of people.`);
+  }
+
   if (command === 'preview') {
     // This commit's screens in a space of their own: shown instead of the live ones for a request that names the
     // space, and nowhere else. The space expires by itself; --close removes it now (when a pull request closes).
@@ -373,7 +391,7 @@ async function main() {
     return say(`✓ wrote version ${live.version} to ${target}`);
   }
 
-  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file\ngarage publish --env <dev|staging|prod>   release this commit\'s screens to an environment, with where they came from\ngarage diff --from <env> --to <env> [module]   what differs between two environments\ngarage promote --from <env> --to <env> [module|screen] [--percent N] [--dry-run]   copy what is live in one environment to the next\ngarage rollback <screen> --env <env> [--to N]   go back to an earlier version\ngarage preview [--space name] [--env dev] [--close]   put this commit\'s screens in a throwaway space; open the web app with ?preview=<space>');
+  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file\ngarage publish --env <dev|staging|prod>   release this commit\'s screens to an environment, with where they came from\ngarage diff --from <env> --to <env> [module]   what differs between two environments\ngarage promote --from <env> --to <env> [module|screen] [--percent N] [--dry-run]   copy what is live in one environment to the next\ngarage rollback <screen> --env <env> [--to N]   go back to an earlier version\ngarage rollout <screen> --env <env> (--percent N | --stop) [--version N]   send what is rolling out to more people (100 is everyone), or stop it\ngarage preview [--space name] [--env dev] [--close]   put this commit\'s screens in a throwaway space; open the web app with ?preview=<space>');
   process.exit(command ? 1 : 0);
 }
 

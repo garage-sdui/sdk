@@ -1,5 +1,16 @@
 # @garage/cli
 
+## 0.8.0
+
+### Minor Changes
+
+- A module file names the repository its screens are in (`repo`, and `screensDir` if it is not `screens`), so Studio knows where to open a pull request. `garage rollout <screen> --env <env> --percent N` sends what is rolling out to more people (100 is everyone), and `--stop` stops it.
+
+### Patch Changes
+
+- Updated dependencies
+  - @garage/screen-schema@0.3.0
+
 ## 0.7.0
 
 ### Minor Changes

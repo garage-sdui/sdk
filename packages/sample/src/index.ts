@@ -11,6 +11,7 @@ export const SAMPLE_MODULE = {
   screens: ['sample.list', 'sample.detail', 'sample.form'],
   nav: [{ label: 'Samples', screen: 'sample.list', permission: 'sample:read' }],
   subgraph: 'sample',
+  repo: 'acme/samples',
   flags: ['sample-new-footer'],
 };
 

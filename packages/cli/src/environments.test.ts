@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffLive, planPromotion, type LiveEntry } from './promote.js';
+import { diffLive, planPromotion, planRollout, type LiveEntry } from './promote.js';
 import { defaultSpace, firstArgument, provenanceFrom, resolveEnv, safeSpace } from './environments.js';
 
 const e = (key: string, hash: string, version = 1): LiveEntry => ({ key, version, hash });
@@ -96,5 +96,28 @@ describe('preview space names', () => {
     expect(defaultSpace({ GITHUB_HEAD_REF: 'feat/Other' }, git)).toBe('feat-other');
     expect(defaultSpace({}, git)).toBe('feat-new-help');
     expect(defaultSpace({}, () => undefined)).toBeUndefined();
+  });
+});
+
+describe('widening or stopping a rollout', () => {
+  const rolling = { liveVersion: 3, latestVersion: 4, rolling: { version: 4, percent: 10 } };
+  const settled = { liveVersion: 3, latestVersion: 4 };
+
+  it('moves the version that is rolling out to a new share, or to everyone', () => {
+    expect(planRollout(rolling, { percent: 50 })).toEqual({ action: 'publish', version: 4, percent: 50 });
+    expect(planRollout(rolling, { percent: 100 })).toEqual({ action: 'publish', version: 4, percent: 100 });
+  });
+  it('stops it', () => {
+    expect(planRollout(rolling, { stop: true })).toEqual({ action: 'stop' });
+  });
+  it('needs a version when nothing is rolling, and says what is wrong when it cannot', () => {
+    expect(planRollout(settled, { percent: 25, version: 4 })).toEqual({ action: 'publish', version: 4, percent: 25 });
+    expect(planRollout(settled, { percent: 25 })).toEqual({ error: 'Nothing is rolling out. Say which version to roll out: --version N' });
+    expect(planRollout(settled, { stop: true })).toEqual({ error: 'Nothing is rolling out.' });
+    expect(planRollout(rolling, {})).toEqual({ error: 'Say how far: --percent 1 to 100, or --stop.' });
+    expect(planRollout(rolling, { percent: 0 })).toEqual({ error: 'A share is a whole number from 1 to 100.' });
+    expect(planRollout(rolling, { percent: 150 })).toEqual({ error: 'A share is a whole number from 1 to 100.' });
+    expect(planRollout(rolling, { percent: 2.5 })).toEqual({ error: 'A share is a whole number from 1 to 100.' });
+    expect(planRollout(rolling, { percent: 50, stop: true })).toEqual({ error: 'Use --percent or --stop, not both.' });
   });
 });

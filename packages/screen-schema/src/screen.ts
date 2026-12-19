@@ -81,6 +81,10 @@ export const ModuleFile = z.strictObject({
   screens: z.array(ScreenIdSchema).min(1),
   nav: z.array(z.strictObject({ label: z.string().min(1).max(40), screen: ScreenIdSchema, permission: Permission.optional() })),
   subgraph: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  /** The repository the module's screen files are in, such as acme/vehicles: where Studio opens a pull request. */
+  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
+  /** The folder of screen files in that repository. */
+  screensDir: z.string().regex(/^(?!.*\.\.)[\w][\w./-]*$/).default('screens'),
   flags: z.array(FlagName).default([]),
 });
 export type ModuleFile = z.infer<typeof ModuleFile>;
