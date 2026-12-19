@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { diffLive, planPromotion, type LiveEntry } from './promote.js';
-import { provenanceFrom, resolveEnv } from './environments.js';
+import { firstArgument, provenanceFrom, resolveEnv } from './environments.js';
 
 const e = (key: string, hash: string, version = 1): LiveEntry => ({ key, version, hash });
 
@@ -56,5 +56,18 @@ describe('where a release came from', () => {
   it('is nothing when it cannot be known', () => {
     expect(provenanceFrom({}, none)).toBeUndefined();
     expect(provenanceFrom({}, () => 'not a remote')).toBeUndefined();
+  });
+});
+
+describe('the screen or module a command is about', () => {
+  const valued = ['from', 'to', 'env', 'percent', 'rollout'];
+  it('is the first word that is not a flag or a flag value, wherever it stands', () => {
+    expect(firstArgument(['promote', '--from', 'dev', '--to', 'staging', 'vehicles.help'], valued)).toBe('vehicles.help');
+    expect(firstArgument(['promote', 'vehicles', '--from', 'dev', '--to', 'staging'], valued)).toBe('vehicles');
+    expect(firstArgument(['rollback', 'vehicles.detail', '--env', 'prod'], valued)).toBe('vehicles.detail');
+  });
+  it('is nothing when there is none, and a flag without a value does not swallow the next word', () => {
+    expect(firstArgument(['diff', '--from', 'dev', '--to', 'prod'], valued)).toBeUndefined();
+    expect(firstArgument(['promote', '--dry-run', 'vehicles'], valued)).toBe('vehicles');
   });
 });

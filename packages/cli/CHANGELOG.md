@@ -1,5 +1,11 @@
 # @garage/cli
 
+## 0.5.1
+
+### Patch Changes
+
+- `promote`, `diff` and `rollback` find the screen or module they are about wherever it stands among the flags (`garage promote --from dev --to staging vehicles.help`).
+
 ## 0.5.0
 
 ### Minor Changes

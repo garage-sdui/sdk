@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { provenanceFrom, resolveEnv, type ResolvedEnv } from './environments.js';
+import { firstArgument, provenanceFrom, resolveEnv, type ResolvedEnv } from './environments.js';
 import { diffLive, planPromotion, type LiveEntry } from './promote.js';
 import { execFileSync } from 'node:child_process';
 import { checkModuleFile, checkScreenFile, ModuleFile, registryKey, ScreenFile, type TeamComponent } from '@garage/screen-schema';
@@ -29,6 +29,8 @@ const identityUrl = env.GARAGE_IDENTITY_URL ?? 'http://127.0.0.1:5430';
 const args = process.argv.slice(2);
 const command = args[0];
 const flag = (name: string) => args.includes(`--${name}`);
+/** The screen or module a command names, wherever it stands among the flags. */
+const subject = firstArgument(args, ['from', 'to', 'env', 'percent', 'rollout']);
 /** The value after a flag: --rollout 10 */
 const valueOf = (name: string) => { const at = args.indexOf(`--${name}`); return at >= 0 ? args[at + 1] : undefined; };
 const option = (name: string) => {
@@ -259,7 +261,7 @@ async function main() {
   if (command === 'diff') {
     const a = environment(valueOf('from'), '--from');
     const b = environment(valueOf('to'), '--to');
-    const scope = args[1] && !args[1].startsWith('--') ? args[1] : undefined;
+    const scope = subject;
     const lines = diffLive((await liveIn(a, await tokenFor(a))).filter(fromScope(scope)), (await liveIn(b, await tokenFor(b))).filter(fromScope(scope)));
     const mark = { same: '=', changed: '~', 'only-from': '+', 'only-to': '-' } as const;
     const note = { same: 'same', changed: `differs (${a.name} v${'{from}'} · ${b.name} v${'{to}'})`, 'only-from': `only in ${a.name}`, 'only-to': `only in ${b.name}` } as const;
@@ -273,7 +275,7 @@ async function main() {
     const b = environment(valueOf('to'), '--to');
     const percent = valueOf('percent') === undefined ? undefined : Number(valueOf('percent'));
     if (percent !== undefined && (!Number.isInteger(percent) || percent < 1 || percent > 99)) return fail('--percent takes a share from 1 to 99.');
-    const scopeArg = args[1] && !args[1].startsWith('--') ? args[1] : undefined;
+    const scopeArg = subject;
     const mine = scopeArg ? [scopeArg] : load().modules.map((m) => m.body.id);
     const inScope = (entry: LiveEntry) => mine.some((scope) => fromScope(scope)(entry));
     const fromToken = await tokenFor(a);
@@ -306,8 +308,8 @@ async function main() {
   }
 
   if (command === 'rollback') {
-    const key = args[1];
-    if (!key || key.startsWith('--')) return fail('Say which screen: garage rollback vehicles.detail --env prod');
+    const key = subject;
+    if (!key) return fail('Say which screen: garage rollback vehicles.detail --env prod');
     const e = environment(valueOf('env'));
     const to = valueOf('to') === undefined ? undefined : Number(valueOf('to'));
     if (to !== undefined && (!Number.isInteger(to) || to < 1)) return fail('--to takes a version number.');

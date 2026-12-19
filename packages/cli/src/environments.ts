@@ -29,3 +29,16 @@ export function provenanceFrom(env: Record<string, string | undefined>, git: (ar
   const commit = git(['rev-parse', 'HEAD'])?.trim();
   return repo && commit ? { repo, commit } : undefined;
 }
+
+/** The first word after the command that is not a flag or the value of one: `promote --from dev vehicles.help` is vehicles.help. */
+export function firstArgument(args: readonly string[], valueFlags: readonly string[]): string | undefined {
+  for (let i = 1; i < args.length; i += 1) {
+    const word = args[i]!;
+    if (word.startsWith('--')) {
+      if (valueFlags.includes(word.slice(2))) i += 1;
+      continue;
+    }
+    return word;
+  }
+  return undefined;
+}
