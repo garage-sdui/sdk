@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compareVersions, RENDERER_VERSION, SUPPORTED_RENDERERS } from './renderer.js';
 import { componentTable } from './components.js';
-import { hasFromList, minRendererFor, specFor } from './screen.js';
+import { hasFromList, minRendererFor, missingEssential, ScreenElement, specFor } from './screen.js';
 
 // Web, mobile and the screens release on their own, so an app that has not been updated yet still asks for
 // screens. The rule is: the renderer of today and the one before it are both supported, and a screen is only
@@ -94,5 +94,44 @@ describe('the component list an app sends', () => {
     expect(out.elements.b!.type).toBe('vehicles.VinCard.v1');
     const without = specFor(spelled, '1.1.0', table, hasFromList(['core.Text.v1'])) as Out;
     expect(without.elements.b!.type).toBe('Text');
+  });
+});
+
+// A fallback keeps a page drawable, but for some elements a stand-in is worse than no page: a price, a consent
+// box, a pay button. The screen marks those `essential`, and then the app must draw the element itself.
+describe('essential elements', () => {
+  const table = componentTable();
+  const page = (essential: boolean) =>
+    ({ root: 'a', elements: { a: { type: 'Stack', props: {}, children: ['b'] }, b: { type: 'vehicles.VinCard', props: { vin: 'X' }, ...(essential && { essential: true }) } } }) as never;
+  const all = hasFromList(['core.Stack.v1', 'core.Text.v1', 'vehicles.VinCard.v1']);
+  const noCard = hasFromList(['core.Stack.v1', 'core.Text.v1']);
+
+  it('is a field a screen element may carry, and only true or false', () => {
+    expect(ScreenElement.safeParse({ type: 'Text', props: {}, essential: true }).success).toBe(true);
+    expect(ScreenElement.safeParse({ type: 'Text', props: {}, essential: 'yes' }).success).toBe(false);
+  });
+
+  it('names no element when the app has every essential component', () => {
+    expect(missingEssential(page(true), '1.1.0', table, all)).toEqual([]);
+  });
+
+  it('names the essential element an app lacks, though its fallback would draw', () => {
+    expect(missingEssential(page(true), '1.1.0', table, noCard)).toEqual(['b']);
+    expect(missingEssential(page(true), '1.0.0', table)).toEqual(['b']);
+  });
+
+  it('ignores an element that is not essential', () => {
+    expect(missingEssential(page(false), '1.1.0', table, noCard)).toEqual([]);
+  });
+
+  it('counts an unknown component as missing', () => {
+    const unknown = { root: 'a', elements: { a: { type: 'nowhere.Thing', props: {}, essential: true } } } as never;
+    expect(missingEssential(unknown, '1.1.0', table, all)).toEqual(['a']);
+  });
+
+  it('needs the renderer that draws the element itself, not the one that draws its fallback', () => {
+    const withFallback = minRendererFor(page(false), table);
+    expect(minRendererFor(page(true), table)).toBe('1.1.0');
+    expect(compareVersions(minRendererFor(page(true), table), withFallback)).toBeGreaterThan(0);
   });
 });

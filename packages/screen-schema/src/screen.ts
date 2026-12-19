@@ -34,6 +34,8 @@ export const ScreenElement = z.strictObject({
   requires: Permission.optional(),
   /** Only while this flag is on. */
   flag: FlagName.optional(),
+  /** A stand-in is not good enough: an app that cannot draw this element itself does not get the screen. */
+  essential: z.boolean().optional(),
 });
 export type ScreenElement = z.infer<typeof ScreenElement>;
 
@@ -105,6 +107,7 @@ interface Drawable {
   type: string;
   props?: unknown;
   fallback?: Fallback | undefined;
+  essential?: boolean | undefined;
 }
 
 function elementSince(element: Drawable, table: ComponentTable): string | undefined {
@@ -128,6 +131,8 @@ const chainOf = (element: Drawable, table: ComponentTable): Fallback | undefined
 /** The oldest renderer that draws the element or something along its fallback chain. */
 export function chainSince(element: Drawable, table: ComponentTable, depth = 0): string | undefined {
   const own = elementSince(element, table);
+  // An essential element has no stand-in: the renderer must draw the element itself.
+  if (element.essential && depth === 0) return own;
   const next = depth < MAX_FALLBACKS ? chainOf(element, table) : undefined;
   const instead = next ? chainSince(next, table, depth + 1) : undefined;
   if (!own) return instead;
@@ -173,6 +178,20 @@ export function hasFromList(list?: readonly string[] | null, legacyTeam?: readon
     return (id) => id.startsWith('core.') || names.has(shortType(id)) || names.has(parts(id)[1]!);
   }
   return undefined;
+}
+
+/**
+ * The ids of the essential elements this app cannot draw itself (its renderer is too old, or it lacks the
+ * component). Their fallbacks do not count. Run it on the layout a person may see, after pruning.
+ */
+export function missingEssential(layout: { elements: Record<string, Drawable> }, renderer: string, table: ComponentTable = componentTable(), has?: HasComponent): string[] {
+  return Object.entries(layout.elements)
+    .filter(([, element]) => {
+      if (!element.essential) return false;
+      const own = elementSince(element, table);
+      return !(own && compareVersions(renderer, own) >= 0 && isThere(element.type, has));
+    })
+    .map(([id]) => id);
 }
 
 function drawableFor(element: Drawable, renderer: string, table: ComponentTable, has: HasComponent | undefined, depth = 0): { type: string; props: unknown } | undefined {
