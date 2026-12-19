@@ -16,3 +16,7 @@ the stack finds `deploy/compose.yml` here, and the `__name__-publish` job regist
 
 The schema in `graph/schema.graphql` is the one file that is both published and answered by the service.
 Read `AGENTS.md` before changing it.
+
+## Components
+
+Use the core components first. If a screen needs one that does not exist, write its contract in the sdk (`contracts/__name__/<Name>.v1.json`, with a fallback made only of core components) and its code in the web and mobile apps (`src/domains/__name__/`, which this team owns through CODEOWNERS). A screen may name it in any app: an app that was not built with it draws its fallback.

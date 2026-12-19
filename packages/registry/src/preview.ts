@@ -45,7 +45,8 @@ export async function dropPreview(base: Backend, space: string): Promise<number>
   check(space);
   const prefix = prefixOf(space);
   const items: { pk: string; sk: string }[] = [];
-  for (const pk of await base.partitions(prefix)) for (const item of await base.query(pk, '')) items.push({ pk: item.pk, sk: item.sk });
+  // The registry's sort keys all start with one of these (DynamoDB will not query an empty prefix).
+  for (const pk of await base.partitions(prefix)) for (const sortPrefix of ['META', 'V#', 'AUDIT#']) for (const item of await base.query(pk, sortPrefix)) items.push({ pk: item.pk, sk: item.sk });
   for (let i = 0; i < items.length; i += 25) await base.write(items.slice(i, i + 25).map((del) => ({ del })));
   return items.length;
 }

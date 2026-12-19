@@ -31,5 +31,4 @@ RUN printf 'registry=%s\nreplace-registry-host=always\n' "$NPM_REGISTRY" > .npmr
 COPY garage.config.json module.json ./
 COPY screens screens
 COPY graph graph
-COPY components components
 USER node

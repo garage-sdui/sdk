@@ -15,3 +15,7 @@ To run it with everything else, put this folder next to the other repos and, fro
 the stack finds `deploy/compose.yml` here, and the `__name__-publish` job registers the schema, module and screens.
 
 Read `AGENTS.md` before changing the graph.
+
+## Components
+
+Use the core components first. If a screen needs one that does not exist, write its contract in the sdk (`contracts/__name__/<Name>.v1.json`, with a fallback made only of core components) and its code in the web and mobile apps (`src/domains/__name__/`, which this team owns through CODEOWNERS). A screen may name it in any app: an app that was not built with it draws its fallback.

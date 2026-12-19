@@ -1,5 +1,11 @@
 # @garage/registry
 
+## 0.3.2
+
+### Patch Changes
+
+- Closing a preview space works on DynamoDB too (it asked for an empty sort-key prefix, which DynamoDB refuses).
+
 ## 0.3.1
 
 ### Patch Changes

@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { defaultSpace, firstArgument, provenanceFrom, resolveEnv, safeSpace, type ResolvedEnv } from './environments.js';
 import { diffLive, planPromotion, type LiveEntry } from './promote.js';
 import { execFileSync } from 'node:child_process';
-import { checkModuleFile, checkScreenFile, ModuleFile, registryKey, ScreenFile, type TeamComponent } from '@garage/screen-schema';
+import { checkModuleFile, checkScreenFile, ModuleFile, registryKey, ScreenFile } from '@garage/screen-schema';
 
 /** garage.config.json, in a team's repo. */
 interface Config {
@@ -15,8 +15,6 @@ interface Config {
   screens: string;
   /** The team's schema, and where its subgraph answers. */
   graph?: { name: string; schema: string; url: string };
-  /** Team components, as published definitions. */
-  components?: string;
   /** Where each environment's screen service is: dev, staging, prod. */
   environments?: Record<string, string>;
 }
@@ -62,8 +60,7 @@ const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unk
 function load() {
   const modules = config.modules.map((file) => ({ file, body: readJson(file) as { id: string; flags?: string[] } }));
   const screens = filesIn(config.screens, '.json').map((file) => ({ file, body: readJson(file) }));
-  const components = config.components && existsSync(config.components) ? (readJson(config.components) as TeamComponent[]) : [];
-  return { modules, screens, components };
+  return { modules, screens };
 }
 
 async function token(): Promise<string> {
@@ -115,7 +112,7 @@ async function liveIn(e: ResolvedEnv, bearer: string): Promise<LiveEntry[]> {
 
 /** Checks on this computer: no platform needed. */
 function checkLocal(): string[] {
-  const { modules, screens, components } = load();
+  const { modules, screens } = load();
   const problems: string[] = [];
   const parsedModules = new Map<string, ModuleFile>();
   for (const m of modules) {
@@ -128,7 +125,7 @@ function checkLocal(): string[] {
   for (const s of screens) {
     const parsed = ScreenFile.safeParse(s.body);
     const module = parsed.success ? parsedModules.get(parsed.data.id.split('.')[0]!) : undefined;
-    for (const p of checkScreenFile(s.body, { ...(module && { module }), teamComponents: components })) problems.push(`${s.file}: ${p}`);
+    for (const p of checkScreenFile(s.body, { ...(module && { module }) })) problems.push(`${s.file}: ${p}`);
     if (parsed.success) {
       const key = registryKey(parsed.data);
       if (seen.has(key)) problems.push(`${s.file}: "${key}" is in two files`);
@@ -148,15 +145,15 @@ async function checkSchema(bearer: string): Promise<{ problems: string[]; graph?
 }
 
 /**
- * Every screen against the platform, with this repo's own module files and components as they are here. Against
+ * Every screen against the platform, with this repo's own module files as they are here. Against
  * `graph` when given (the graph as this repo's schema would make it), else the live one. Writes nothing.
  */
 async function checkScreens(bearer: string, graph?: string): Promise<string[]> {
-  const { modules, screens, components } = load();
+  const { modules, screens } = load();
   const problems: string[] = [];
   for (const s of screens) {
     const module = modules.find((m) => m.body.id === String((s.body as { id?: string }).id ?? '').split('.')[0]);
-    const answer = await call('POST', '/check', { file: s.body, ...(graph && { graph }), ...(module && { module: module.body }), components }, bearer);
+    const answer = await call('POST', '/check', { file: s.body, ...(graph && { graph }), ...(module && { module: module.body }) }, bearer);
     if (!answer.ok) return [`The check failed: ${answer.json.message ?? answer.status}`];
     for (const p of (answer.json as { problems?: string[] }).problems ?? []) problems.push(`${relative(process.cwd(), s.file)}: ${p}`);
   }
@@ -193,7 +190,7 @@ async function main() {
       for (const p of schema.problems) console.error(`✗ ${p}`);
       return fail('Fix these first. Nothing was published.');
     }
-    const { modules, screens, components } = load();
+    const { modules, screens } = load();
     const target = valueOf('env');
     if (target !== undefined) {
       // A release: the screens as this commit has them, made live in that environment, with where they came from.
@@ -229,7 +226,7 @@ async function main() {
       say(`✓ schema "${config.graph.name}" published (version ${(r.json as { version?: number }).version})`);
     }
     for (const m of modules) {
-      const r = await call('PUT', `/modules/${m.body.id}`, { module: m.body, ...(components.length > 0 && { components }) }, bearer);
+      const r = await call('PUT', `/modules/${m.body.id}`, { module: m.body }, bearer);
       if (!r.ok) return fail(`✗ ${m.file}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
       say(`✓ module ${m.body.id} published`);
     }

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { dropPreview, MemoryBackend, PREVIEW_SPACE, previewBackend, Registry } from './index.js';
+import { DynamoBackend, dropPreview, MemoryBackend, PREVIEW_SPACE, previewBackend, Registry, type Backend } from './index.js';
+
+const backends: [string, () => Promise<Backend>][] = [
+  ['memory', async () => new MemoryBackend()],
+  ...(process.env.DYNAMODB_ENDPOINT ? [['DynamoDB', async () => { const b = new DynamoBackend({ table: `preview-${Date.now()}`, endpoint: process.env.DYNAMODB_ENDPOINT! }); await b.ready(); return b; }] as [string, () => Promise<Backend>]] : []),
+];
 
 const file = (text: string, extra: Record<string, unknown> = {}) => ({ id: 'sample.help', title: 'Help', layout: { root: 'p', elements: { p: { type: 'Text', props: { text } } } }, ...extra });
 const ME = { by: 'Vera', namespace: 'sample' };
@@ -54,9 +59,11 @@ describe('preview spaces', () => {
     expect(await new Registry(space).live('sample.help')).toBeUndefined();
     expect(await new Registry(space).list()).toEqual([]);
   });
+});
 
+describe.each(backends)('closing a space on %s', (_name, make) => {
   it('drop removes only that space', async () => {
-    const base = new MemoryBackend();
+    const base = await make();
     await new Registry(base).release(file('main'), ME);
     await new Registry(previewBackend(base, 'one-space')).release(file('a'), ME);
     await new Registry(previewBackend(base, 'two-space')).release(file('b'), ME);

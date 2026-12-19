@@ -1,5 +1,11 @@
 # @garage/cli
 
+## 0.7.0
+
+### Minor Changes
+
+- Team components live in the web and mobile apps now (`src/domains/<team>/`), described by a contract in `sdk/contracts/<team>/`. `garage-team-components` and the `components` setting of `garage.config.json` are gone, and a new domain repo has no `components/` folder; its README says where a component goes.
+
 ## 0.6.1
 
 ### Patch Changes

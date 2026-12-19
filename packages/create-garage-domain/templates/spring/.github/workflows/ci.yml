@@ -1,5 +1,4 @@
-# Pull request checks for this team's repo: the Java tests, then the screens and module files, the components
-# index, and the schema checked against the live graph (joins the others, only adds, breaks no screen).
+# Pull request checks for this team's repo: the Java tests, then the screens and module files, and the schema checked against the live graph (joins the others, only adds, breaks no screen).
 name: CI
 on:
   pull_request:
