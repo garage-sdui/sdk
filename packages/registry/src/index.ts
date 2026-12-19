@@ -3,6 +3,7 @@ import { DynamoBackend, FileBackend, MemoryBackend, type Backend } from './backe
 export * from './backend.js';
 export * from './registry.js';
 export * from './pick.js';
+export * from './preview.js';
 
 /** Chooses storage from the environment: DynamoDB, a local file, or memory. */
 export async function backendFromEnv(env: NodeJS.ProcessEnv = process.env): Promise<Backend> {

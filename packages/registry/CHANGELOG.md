@@ -1,5 +1,11 @@
 # @garage/registry
 
+## 0.3.0
+
+### Minor Changes
+
+- Preview spaces: `previewBackend(base, space)` is the same storage under a `PREVIEW#<space>#` prefix, every item expiring after seven days (DynamoDB time to live on `expiresAt`, and never read once expired); `dropPreview` removes a whole space at once. `PREVIEW_SPACE` is the name rule.
+
 ## 0.2.1
 
 ### Patch Changes

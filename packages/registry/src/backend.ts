@@ -1,4 +1,4 @@
-import { ConditionalCheckFailedException, DynamoDBClient, CreateTableCommand, DescribeTableCommand, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
+import { ConditionalCheckFailedException, DynamoDBClient, CreateTableCommand, DescribeTableCommand, TransactionCanceledException, UpdateTimeToLiveCommand } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, QueryCommand, ScanCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -102,12 +102,22 @@ export class DynamoBackend implements Backend {
     this.doc = DynamoDBDocumentClient.from(this.raw, { marshallOptions: { removeUndefinedValues: true } });
   }
 
+  /** Items with an `expiresAt` (a preview space's) are removed by the database once it has passed. Already on, or not supported here: fine. */
+  private async enableTimeToLive() {
+    try {
+      await this.raw.send(new UpdateTimeToLiveCommand({ TableName: this.options.table, TimeToLiveSpecification: { Enabled: true, AttributeName: 'expiresAt' } }));
+    } catch {
+      /* an expired item is never read either way */
+    }
+  }
+
   /** Waits for the database, then creates the table if it is not there. */
   async ready() {
     const until = Date.now() + (this.options.waitMs ?? 30_000);
     for (;;) {
       try {
         await this.raw.send(new DescribeTableCommand({ TableName: this.options.table }));
+        await this.enableTimeToLive();
         return;
       } catch (error) {
         if ((error as { name?: string }).name === 'ResourceNotFoundException') {
