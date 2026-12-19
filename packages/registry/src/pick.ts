@@ -9,6 +9,8 @@ export interface Viewer {
   tenant: string;
   renderer?: string | undefined;
   flags: ReadonlySet<string>;
+  /** A further test of a version, beyond the renderer: false passes it over, as if the app's renderer were too old for it. */
+  accepts?: ((version: ScreenVersion) => boolean) | undefined;
 }
 
 /** The same person gets the same answer for the same screen: a share is worked out from who and what. */
@@ -26,7 +28,7 @@ export async function pickVersion(registry: Registry, key: string, viewer: Viewe
   const meta = await registry.meta(key);
   if (!meta || (meta.liveVersion === 0 && !meta.rolling)) return undefined;
   const renderer = viewer.renderer && isSemver(viewer.renderer) ? viewer.renderer : RENDERER_VERSION;
-  const can = (v: ScreenVersion) => compareVersions(renderer, v.minRenderer) >= 0;
+  const can = (v: ScreenVersion) => compareVersions(renderer, v.minRenderer) >= 0 && (viewer.accepts?.(v) ?? true);
 
   if (meta.rolling) {
     const r = meta.rolling;

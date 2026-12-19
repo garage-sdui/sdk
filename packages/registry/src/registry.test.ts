@@ -179,6 +179,24 @@ describe.each(backends)('registry on %s', (_name, make) => {
     expect(old).not.toBe('update_required');
   });
 
+  it('passes over a version the viewer cannot accept: the rolling one for the live one, the live one for an older one', async () => {
+    const r = await fresh();
+    await r.create(file('one'), ME);
+    await r.publish('sample.help', 1, ME);
+    await r.save(file('two'), 1, ME);
+    await r.publish('sample.help', 2, ME);
+    await r.save(file('three'), 2, ME);
+    await r.publish('sample.help', 3, ME, { percent: 100 });
+    const pick = async (accepts?: (v: { version: number }) => boolean) => {
+      const got = await pickVersion(r, 'sample.help', { ...viewer('p1'), ...(accepts && { accepts }) });
+      return got === 'update_required' || got === undefined ? got : got.version.version;
+    };
+    expect(await pick()).toBe(3);
+    expect(await pick((v) => v.version !== 3)).toBe(2);
+    expect(await pick((v) => v.version === 1)).toBe(1);
+    expect(await pick(() => false)).toBe('update_required');
+  });
+
   it('stores module, profile and graph documents with history', async () => {
     const r = await fresh();
     expect(await r.putDoc('profile', 'garage-web', { app: 'garage-web' }, ME)).toBe(1);
