@@ -289,6 +289,9 @@ importers:
 
   packages/components-native:
     dependencies:
+      '@garage/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@garage/design-tokens':
         specifier: workspace:*
         version: link:../design-tokens
@@ -314,6 +317,9 @@ importers:
 
   packages/components-web:
     dependencies:
+      '@garage/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@garage/renderer':
         specifier: workspace:*
         version: link:../renderer

@@ -1,6 +1,6 @@
 {
   "name": "@garage/components-web",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -20,7 +20,8 @@
   },
   "dependencies": {
     "@garage/screen-schema": "workspace:*",
-    "@garage/renderer": "workspace:*"
+    "@garage/renderer": "workspace:*",
+    "@garage/contracts": "workspace:*"
   },
   "peerDependencies": {
     "react": "catalog:",

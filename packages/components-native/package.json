@@ -1,6 +1,6 @@
 {
   "name": "@garage/components-native",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "main": "./src/index.tsx",
   "exports": {
@@ -17,7 +17,8 @@
   "dependencies": {
     "@garage/design-tokens": "workspace:*",
     "@garage/renderer": "workspace:*",
-    "@garage/screen-schema": "workspace:*"
+    "@garage/screen-schema": "workspace:*",
+    "@garage/contracts": "workspace:*"
   },
   "peerDependencies": {
     "react": "catalog:peers",

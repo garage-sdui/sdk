@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ReactNode } from 'react';
+import { canonicalType, normType, shortType, type ComponentId } from '@garage/contracts';
 import type { P } from './shared';
 import { Stack } from './components/Stack';
 import { Grid } from './components/Grid';
@@ -31,7 +32,16 @@ export const registry: Record<string, (p: P) => ReactNode> = {
   Stack, Grid, Card, Details, Heading, Text, Button, Link, Alert, Badge, Stat, Divider, EmptyState, DataList, DataTable, Pager, Chart, Form, TextField, TextArea, NumberField, DateField, Checkbox, Select,
 };
 
-/** A team's own component. The app adds it here; a screen that names it then draws it. */
+/**
+ * A team's own component, by its name (`vehicles.VinCard`). The app adds it here; a screen that names it then
+ * draws it. A name that is not a component name is refused here, not later when a screen asks for it.
+ */
 export function registerComponent(type: string, Component: (p: { props: Record<string, any> }) => ReactNode) {
-  registry[type] = (p) => <Component props={p.props} />;
+  registry[shortType(canonicalType(type))] = (p) => <Component props={p.props} />;
 }
+
+/** The component a screen's `type` names, in any spelling of its name. */
+export const componentFor = (type: string) => registry[normType(type)];
+
+/** Every component this app contains, by full id. Sent with each screen request: the server sends a fallback for the rest. */
+export const registeredIds = (): ComponentId[] => [...new Set(Object.keys(registry).map((type) => canonicalType(type)))].sort();

@@ -1,9 +1,9 @@
 import { createBusy, createStore, ensureKey, initialState, isVisible, problemFor, resolveProps, runActions, sanitize, bindPath, type AppActions, type Me, type ScreenAnswer, type State, type Store } from '@garage/renderer';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { EnvContext, type Env } from './env';
-import { registry } from './registry';
+import { componentFor } from './registry';
 
-export { registry, registerComponent } from './registry';
+export { registry, registerComponent, registeredIds, componentFor } from './registry';
 
 export interface ScreenViewProps {
   screen: ScreenAnswer;
@@ -16,7 +16,7 @@ export interface ScreenViewProps {
 
 /** The phone's version of ScreenView: the same store, checks and actions, drawn with React Native. */
 export function ScreenView({ screen, me, app, locale = 'en-US', timeZone = 'UTC', onIssue }: ScreenViewProps) {
-  const safe = useMemo(() => sanitize(screen.layout, (type) => Object.hasOwn(registry, type)), [screen.layout]);
+  const safe = useMemo(() => sanitize(screen.layout, (type) => componentFor(type) !== undefined), [screen.layout]);
   const [store] = useState<Store>(() => {
     const s = createStore(initialState(screen, me));
     ensureKey(s);
@@ -56,7 +56,7 @@ export function ScreenView({ screen, me, app, locale = 'en-US', timeZone = 'UTC'
   const render = (id: string): ReactNode => {
     const element = safe.elements[id];
     if (!element || !isVisible(element.visible, state)) return null;
-    const Component = registry[element.type];
+    const Component = componentFor(element.type);
     if (!Component) return null;
     const props = resolveProps(element.props, state);
     const unavailable: Record<string, string> = {};

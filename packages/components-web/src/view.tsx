@@ -2,7 +2,7 @@
 import { createBusy, createStore, ensureKey, initialState, isVisible, problemFor, resolveProps, runActions, sanitize, bindPath, type AppActions, type Me, type ScreenAnswer, type State, type Store } from '@garage/renderer';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { EnvContext, type Env } from './env.js';
-import { registry } from './registry.js';
+import { componentFor } from './registry.js';
 
 export interface ScreenViewProps {
   screen: ScreenAnswer;
@@ -23,7 +23,7 @@ export interface ScreenViewProps {
  * person types lives apart from it in /form, so loading the data again never wipes a form.
  */
 export function ScreenView({ screen, me, app, hrefFor, locale = 'en-US', timeZone = 'UTC', onIssue, loading = false }: ScreenViewProps) {
-  const safe = useMemo(() => sanitize(screen.layout, (type) => Object.hasOwn(registry, type)), [screen.layout]);
+  const safe = useMemo(() => sanitize(screen.layout, (type) => componentFor(type) !== undefined), [screen.layout]);
   const [store] = useState<Store>(() => {
     const s = createStore(initialState(screen, me));
     ensureKey(s);
@@ -65,7 +65,7 @@ export function ScreenView({ screen, me, app, hrefFor, locale = 'en-US', timeZon
   const render = (id: string): ReactNode => {
     const element = safe.elements[id];
     if (!element || !isVisible(element.visible, state)) return null;
-    const Component = registry[element.type];
+    const Component = componentFor(element.type);
     if (!Component) return null;
     const props = resolveProps(element.props, state);
     // Which data props have something wrong with them, and why.

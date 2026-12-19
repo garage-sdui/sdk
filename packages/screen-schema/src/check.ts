@@ -1,4 +1,5 @@
 import { Kind, parse, validate, type DocumentNode, type GraphQLSchema, type SelectionSetNode } from 'graphql';
+import { normType } from '@garage/contracts';
 import { componentTable, propProblems, type TeamComponent } from './components.js';
 import { compareVersions, SUPPORTED_RENDERERS } from './renderer.js';
 import { MAX_ELEMENTS, MAX_FALLBACKS, MAX_LAYOUT_BYTES, RESERVED_STATE, ScreenFile, minRendererFor, moduleOf, type ModuleFile, type ScreenFile as ScreenFileT } from './screen.js';
@@ -82,7 +83,7 @@ export function checkScreenFile(input: unknown, ctx: CheckContext = {}): string[
   if (file.flag && ctx.module && !ctx.module.flags.includes(file.flag)) say('flag', `"${file.flag}" is not listed in this module's module.json`);
   for (const [id, element] of Object.entries(elements)) {
     for (const problem of propProblems(element.type, element.props, ctx.teamComponents)) say(`layout.elements.${id}.props`, problem);
-    if (element.children && !table[element.type]?.container) say(`layout.elements.${id}`, `${element.type} cannot have children`);
+    if (element.children && !table[normType(element.type)]?.container) say(`layout.elements.${id}`, `${element.type} cannot have children`);
     for (const child of element.children ?? []) {
       if (!elements[child]) say(`layout.elements.${id}.children`, `"${child}" is not an element`);
       else if (parents.has(child)) say(`layout.elements.${id}.children`, `"${child}" is used twice`);

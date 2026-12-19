@@ -1,5 +1,18 @@
 # @garage/components-web
 
+## 0.2.0
+
+### Minor Changes
+
+- Apps can say which components they contain: `registeredIds()` lists them by full id (`core.Card.v1`, `vehicles.VinCard.v1`), and a screen may spell a component's name any way (`vehicles.VinCard` or `vehicles.VinCard.v1`). `registerComponent` refuses a name that is not a component name. The screen checker knows the components teams own from `@garage/contracts`. `hasFromList` turns the list an app sends into the answer to "does it have this component".
+
+### Patch Changes
+
+- Updated dependencies [170b94b]
+  - @garage/contracts@0.2.0
+  - @garage/screen-schema@0.2.0
+  - @garage/renderer@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canonicalType, normType, parts, shortType, type ComponentId } from '@garage/contracts';
 import { ActionList, ScreenIdSchema, StoredAction } from './actions.js';
 import { componentTable, type ComponentTable } from './components.js';
 import { compareVersions } from './renderer.js';
@@ -103,7 +104,8 @@ interface Drawable {
 }
 
 function elementSince(element: Drawable, table: ComponentTable): string | undefined {
-  const def = Object.hasOwn(table, element.type) ? table[element.type] : undefined;
+  const name = normType(element.type);
+  const def = Object.hasOwn(table, name) ? table[name] : undefined;
   if (!def) return undefined;
   let min = def.since;
   if (element.props && typeof element.props === 'object' && def.propsSince) {
@@ -117,7 +119,7 @@ function elementSince(element: Drawable, table: ComponentTable): string | undefi
 
 /** The fallback chain of an element: its own, else its component's default. */
 const chainOf = (element: Drawable, table: ComponentTable): Fallback | undefined =>
-  element.fallback ?? (table[element.type]?.fallback as Fallback | undefined);
+  element.fallback ?? (table[normType(element.type)]?.fallback as Fallback | undefined);
 
 /** The oldest renderer that draws the element or something along its fallback chain. */
 export function chainSince(element: Drawable, table: ComponentTable, depth = 0): string | undefined {
@@ -139,16 +141,39 @@ export function minRendererFor(layout: { elements: Record<string, Drawable> }, t
 }
 
 /**
- * Which team components an app has, from the list it sends in its context. Core components are always there.
- * Without a list (an app from before apps sent one), every team component counts as there, as it did then.
+ * Whether an app has a component, by its full id. Built from the list the app sends (`hasFromList`); without
+ * one, the renderer version decides, and every team component counts as there, as it did before apps sent a list.
  */
-export type HasComponent = (type: string) => boolean;
-const NO_TEAM_COMPONENTS: HasComponent = () => false;
-const isThere = (type: string, table: ComponentTable, has: HasComponent | undefined) => !table[type]?.team || !has || has(type);
+export type HasComponent = (id: ComponentId) => boolean;
+const isThere = (type: string, has: HasComponent | undefined) => {
+  if (!has) return true;
+  try {
+    return has(canonicalType(type));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What an app has, from what it sent. `list` is every component id it contains. An older app sends only the
+ * names of its team components (`legacyTeam`): it has all of core and those, matched by their bare name.
+ * Neither sent: undefined, and the renderer version alone decides.
+ */
+export function hasFromList(list?: readonly string[] | null, legacyTeam?: readonly string[] | null): HasComponent | undefined {
+  if (Array.isArray(list)) {
+    const ids = new Set(list.map((item) => { try { return canonicalType(item); } catch { return item; } }));
+    return (id) => ids.has(id);
+  }
+  if (Array.isArray(legacyTeam)) {
+    const names = new Set(legacyTeam);
+    return (id) => id.startsWith('core.') || names.has(shortType(id)) || names.has(parts(id)[1]!);
+  }
+  return undefined;
+}
 
 function drawableFor(element: Drawable, renderer: string, table: ComponentTable, has: HasComponent | undefined, depth = 0): { type: string; props: unknown } | undefined {
   const own = elementSince(element, table);
-  if (own && compareVersions(renderer, own) >= 0 && isThere(element.type, table, has)) return { type: element.type, props: element.props };
+  if (own && compareVersions(renderer, own) >= 0 && isThere(element.type, has)) return { type: element.type, props: element.props };
   if (depth >= MAX_FALLBACKS) return undefined;
   const next = chainOf(element, table);
   return next ? drawableFor(next, renderer, table, has, depth + 1) : undefined;
@@ -166,7 +191,8 @@ export function specFor<L extends { elements: Record<string, ScreenElement> }>(l
       void _drop;
       const drawn = drawableFor(element, renderer, table, has);
       if (!drawn) return [id, rest];
-      const instead = table[drawn.type]?.team ? drawableFor(element, renderer, table, NO_TEAM_COMPONENTS) : undefined;
+      const onlyCore: HasComponent = (id) => !table[shortType(id)]?.team;
+      const instead = table[normType(drawn.type)]?.team ? drawableFor(element, renderer, table, onlyCore) : undefined;
       return [id, { ...rest, type: drawn.type, props: drawn.props as Record<string, unknown>, ...(instead && { fallback: { type: instead.type, props: instead.props as Record<string, unknown> } }) }];
     }),
   );

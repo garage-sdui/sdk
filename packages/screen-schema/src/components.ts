@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BindRef, StateRef, textOrState } from './state.js';
+import { isComponentId, loadContracts, normType, shortType, type Contract } from '@garage/contracts';
 import { compareVersions, RENDERER_VERSION } from './renderer.js';
 
 export const TONES = ['default', 'muted', 'success', 'warning', 'danger', 'info'] as const;
@@ -102,23 +103,42 @@ export interface TeamComponent {
   container?: boolean;
 }
 
+/** A contract a team owns, in the shape the checker and the version logic use. */
+export const contractToTeam = (c: Contract): TeamComponent => ({
+  type: shortType(c.id),
+  description: c.description,
+  since: c.since ?? '1.0.0',
+  propsSchema: c.props,
+  fallback: c.fallback ?? { type: 'Text', props: {} },
+  ...(c.container && { container: true }),
+});
+
+let domain: readonly TeamComponent[] | undefined;
+/** The components teams own, from the contracts this package was built with. */
+export const domainComponents = (): readonly TeamComponent[] =>
+  (domain ??= loadContracts().filter((c) => isComponentId(c.id) && !c.id.startsWith('core.') && c.fallback).map(contractToTeam));
+
+/** The contracts' components, then any more (a team's own list, which wins for the same type). */
+const withDomain = (extra: readonly TeamComponent[]): readonly TeamComponent[] => [...domainComponents().filter((d) => !extra.some((e) => e.type === d.type)), ...extra];
+
 /** What the version logic knows of a component. `team` marks one a team owns, which an app has only if it was built with it. */
 export type ComponentTable = Record<string, Pick<ComponentDef, 'since' | 'fallback' | 'propsSince' | 'container'> & { team?: true }>;
 
 /** The core components plus any team components, in the shape the version logic needs. */
 export function componentTable(extra: readonly TeamComponent[] = []): ComponentTable {
   const table: ComponentTable = Object.fromEntries(Object.entries(components).map(([type, d]) => [type, { since: d.since, ...(d.fallback && { fallback: d.fallback }), ...(d.propsSince && { propsSince: d.propsSince }), ...(d.container && { container: d.container }) }]));
-  for (const team of extra) table[team.type] = { since: team.since, fallback: team.fallback, team: true, ...(team.container && { container: true }) };
+  for (const team of withDomain(extra)) table[team.type] = { since: team.since, fallback: team.fallback, team: true, ...(team.container && { container: true }) };
   return table;
 }
 
 /** Checks one element's props against its component. Returns messages; empty means fine. */
 export function propProblems(type: string, props: unknown, extra: readonly TeamComponent[] = []): string[] {
-  if (Object.hasOwn(components, type)) {
-    const result = components[type as CoreType].props.safeParse(props);
+  const name = normType(type);
+  if (Object.hasOwn(components, name)) {
+    const result = components[name as CoreType].props.safeParse(props);
     return result.success ? [] : result.error.issues.map((issue) => `${issue.path.join('.') || 'props'}: ${issue.message}`);
   }
-  const team = extra.find((item) => item.type === type);
+  const team = withDomain(extra).find((item) => item.type === name);
   if (!team) return [`unknown component "${type}"`];
   if (typeof props !== 'object' || props === null) return ['props must be an object'];
   const known = Object.keys(team.propsSchema.properties ?? {});
