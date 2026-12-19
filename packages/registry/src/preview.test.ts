@@ -7,7 +7,7 @@ const ME = { by: 'Vera', namespace: 'sample' };
 describe('preview spaces', () => {
   it('bad space names throw', () => {
     const base = new MemoryBackend();
-    for (const bad of ['PR-1', '../x', 'a', 'pr-', 'pr-1234567', 'has space', '']) expect(() => previewBackend(base, bad), bad).toThrow(/space/);
+    for (const bad of ['PR-1', '../x', 'a', 'pr-', 'off', 'pr-1234567', 'has space', '']) expect(() => previewBackend(base, bad), bad).toThrow(/space/);
     for (const good of ['pr-1', 'pr-123456', 'new-help', 'abc']) expect(PREVIEW_SPACE.test(good), good).toBe(true);
   });
 

@@ -1,7 +1,7 @@
 import type { Backend, Item, Op } from './backend.js';
 
 /** A preview space is named for a pull request (pr-123) or a short slug. */
-export const PREVIEW_SPACE = /^(pr-[0-9]{1,6}|(?!pr-)[a-z][a-z0-9-]{1,29}[a-z0-9])$/;
+export const PREVIEW_SPACE = /^(pr-[0-9]{1,6}|(?!pr-|off$)[a-z][a-z0-9-]{1,29}[a-z0-9])$/;
 
 const prefixOf = (space: string) => `PREVIEW#${space}#`;
 const check = (space: string) => {

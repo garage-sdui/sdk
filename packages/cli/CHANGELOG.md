@@ -1,5 +1,11 @@
 # @garage/cli
 
+## 0.6.1
+
+### Patch Changes
+
+- The word `off` is not a preview space name: the web app uses `?preview=off` to leave a preview.
+
 ## 0.6.0
 
 ### Minor Changes

@@ -72,13 +72,14 @@ describe('the screen or module a command is about', () => {
   });
 });
 
-const SPACE = /^(pr-[0-9]{1,6}|(?!pr-)[a-z][a-z0-9-]{1,29}[a-z0-9])$/;
+const SPACE = /^(pr-[0-9]{1,6}|(?!pr-|off$)[a-z][a-z0-9-]{1,29}[a-z0-9])$/;
 describe('preview space names', () => {
   it('safe space from branch', () => {
     expect(safeSpace('feature/New Help!')).toBe('feature-new-help');
     expect(safeSpace('main')).toBe('main');
     expect(safeSpace('pr-5-fix')).toBe('x-pr-5-fix');
     expect(safeSpace('123')).toBe('p-123');
+    expect(safeSpace('off')).toBe('x-off');
     expect(safeSpace('')).toBeUndefined();
     expect(safeSpace('???')).toBeUndefined();
   });

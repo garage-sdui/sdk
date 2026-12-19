@@ -44,13 +44,13 @@ export function firstArgument(args: readonly string[], valueFlags: readonly stri
 }
 
 /** The same rule as the registry's PREVIEW_SPACE: pr-123, or a lower-case slug of 3 to 31 characters. */
-const SPACE = /^(pr-[0-9]{1,6}|(?!pr-)[a-z][a-z0-9-]{1,29}[a-z0-9])$/;
+const SPACE = /^(pr-[0-9]{1,6}|(?!pr-|off$)[a-z][a-z0-9-]{1,29}[a-z0-9])$/;
 
 /** A preview space name made from anything, such as a branch name. Undefined only when there is nothing to make it from. */
 export function safeSpace(name: string): string | undefined {
   let s = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   if (!s) return undefined;
-  if (/^pr-/.test(s) && !/^pr-[0-9]{1,6}$/.test(s)) s = `x-${s}`;
+  if ((/^pr-/.test(s) && !/^pr-[0-9]{1,6}$/.test(s)) || s === 'off') s = `x-${s}`;
   if (!/^[a-z]/.test(s)) s = `p-${s}`;
   s = s.slice(0, 31).replace(/-+$/, '');
   if (s.length < 3) s = `p-${s}`;
