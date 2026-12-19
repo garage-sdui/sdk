@@ -21,6 +21,19 @@ export interface ScreenMeta {
   updatedBy: string;
 }
 
+/** Where a release came from: the repository, its commit and the pull request that merged it. */
+export interface Provenance {
+  repo: string;
+  commit: string;
+  pr?: number | undefined;
+}
+
+export type EnvName = 'local' | 'dev' | 'staging' | 'prod';
+export interface RegistryOptions {
+  /** Production takes releases only: no screens created or saved there. */
+  env?: EnvName | undefined;
+}
+
 export interface ScreenVersion {
   key: string;
   version: number;
@@ -34,6 +47,8 @@ export interface ScreenVersion {
   note: string;
   source: 'file' | 'studio';
   owner: string;
+  provenance?: Provenance | undefined;
+  promotedFrom?: { env: string; version: number } | undefined;
 }
 
 export interface AuditEntry {
@@ -49,6 +64,8 @@ export interface AuditEntry {
 /** A team's namespace is one module id, several separated by commas, or * for the platform team. */
 /** An empty namespace may publish nothing: a token that lacks the claim must not get everything. */
 export const mayPublish = (ns: string | undefined, module: string) => Boolean(ns) && (ns === '*' || ns!.split(',').includes(module));
+
+type Origin = { provenance?: Provenance | undefined; promotedFrom?: { env: string; version: number } | undefined };
 
 export class RegistryError extends Error {
   constructor(readonly code: 'CONFLICT' | 'NOT_FOUND' | 'INVALID' | 'FORBIDDEN', message: string, readonly problems: string[] = []) {
@@ -75,7 +92,12 @@ export interface Actor {
  * changes. Publishing moves a pointer. Rolling back is publishing an older version.
  */
 export class Registry {
-  constructor(private backend: Backend, private context: () => Promise<CheckContext> | CheckContext = () => ({})) {}
+  constructor(private backend: Backend, private context: () => Promise<CheckContext> | CheckContext = () => ({}), private options: RegistryOptions = {}) {}
+
+  /** Production takes releases, promotions and rollbacks only; every other way of adding a version is refused there. */
+  private notInProd(what: string) {
+    if (this.options.env === 'prod') throw new RegistryError('FORBIDDEN', `Production takes releases only; ${what} is not allowed there.`);
+  }
 
   // ---- screens ---------------------------------------------------------------------------
 
@@ -123,9 +145,14 @@ export class Registry {
 
   /** Adds a new screen as version 1, a draft. */
   async create(file: unknown, actor: Actor, note = '', source: 'file' | 'studio' = 'studio'): Promise<ScreenVersion> {
+    this.notInProd('creating a screen');
+    return this.createRaw(file, actor, note, source);
+  }
+
+  private async createRaw(file: unknown, actor: Actor, note: string, source: 'file' | 'studio', extra: Origin = {}): Promise<ScreenVersion> {
     const { file: checked, table } = await this.validate(file, actor);
     const key = registryKey(checked);
-    const record = this.record(key, checked, 1, actor, note, source, table);
+    const record = this.record(key, checked, 1, actor, note, source, table, extra);
     const meta: ScreenMeta = { key, liveVersion: 0, latestVersion: 1, updatedAt: record.createdAt, updatedBy: actor.by };
     try {
       await this.backend.write([
@@ -140,19 +167,24 @@ export class Registry {
     return record;
   }
 
-  private record(key: string, file: ScreenFileT, version: number, actor: Actor, note: string, source: 'file' | 'studio', table: ReturnType<typeof componentTable>): ScreenVersion {
-    return { key, version, file, status: 'draft', hash: hashOf(file), minRenderer: minRendererFor(file.layout, table), createdAt: new Date().toISOString(), createdBy: actor.by, note, source, owner: file.id.split('.')[0]! };
+  private record(key: string, file: ScreenFileT, version: number, actor: Actor, note: string, source: 'file' | 'studio', table: ReturnType<typeof componentTable>, extra: Origin = {}): ScreenVersion {
+    return { key, version, file, status: 'draft', hash: hashOf(file), minRenderer: minRendererFor(file.layout, table), createdAt: new Date().toISOString(), createdBy: actor.by, note, source, owner: file.id.split('.')[0]!, ...(extra.provenance && { provenance: extra.provenance }), ...(extra.promotedFrom && { promotedFrom: extra.promotedFrom }) };
   }
 
   /** Saves a new version as a draft. `baseVersion` is the newest version the editor started from. */
   async save(file: unknown, baseVersion: number, actor: Actor, note = '', source: 'file' | 'studio' = 'studio'): Promise<ScreenVersion> {
+    this.notInProd('saving a draft');
+    return this.saveRaw(file, baseVersion, actor, note, source);
+  }
+
+  private async saveRaw(file: unknown, baseVersion: number, actor: Actor, note: string, source: 'file' | 'studio', extra: Origin = {}): Promise<ScreenVersion> {
     const { file: checked, table } = await this.validate(file, actor);
     const key = registryKey(checked);
     const meta = await this.meta(key);
     if (!meta) throw new RegistryError('NOT_FOUND', `There is no screen "${key}".`);
     if (meta.latestVersion !== baseVersion) throw new RegistryError('CONFLICT', 'Someone saved a newer version. Load it again.');
     const version = meta.latestVersion + 1;
-    const record = this.record(key, checked, version, actor, note, source, table);
+    const record = this.record(key, checked, version, actor, note, source, table, extra);
     try {
       await this.backend.write([
         // Any change to the screen since it was read (a publish too) means this save started from a stale copy.
@@ -274,10 +306,44 @@ export class Registry {
   }
 
   /**
+   * A release: the screen as it is in a repository (or as another environment has it), made live here. The
+   * same content already live changes nothing ('same'); content an older version holds makes that version live
+   * again ('live'); anything else is a new published version ('created'). With `rollout`, a version that is
+   * new to this environment goes to a share of people first. `from.hash`, when given, must be the file's hash:
+   * a promotion copies exactly what was tested.
+   */
+  async release(file: unknown, actor: Actor, from: Origin & { hash?: string | undefined } = {}, rollout?: { percent: number }): Promise<{ result: 'created' | 'live' | 'same'; version: ScreenVersion }> {
+    const { file: checked } = await this.validate(file, actor);
+    const hash = hashOf(checked);
+    if (from.hash !== undefined && from.hash !== hash) throw new RegistryError('INVALID', 'The file is not the one that was meant to be released: its hash differs.', [`expected ${from.hash}, got ${hash}`]);
+    const key = registryKey(checked);
+    const note = from.promotedFrom ? `Promoted from ${from.promotedFrom.env} version ${from.promotedFrom.version}` : from.provenance ? `Released from ${from.provenance.repo} ${from.provenance.commit.slice(0, 7)}` : 'Released';
+    const meta = await this.meta(key);
+    if (meta) {
+      const existing = (await this.versions(key)).find((v) => v.hash === hash);
+      if (existing) {
+        if (meta.liveVersion === existing.version && !meta.rolling) return { result: 'same', version: existing };
+        await this.publish(key, existing.version, actor, { note });
+        return { result: 'live', version: (await this.version(key, existing.version))! };
+      }
+    }
+    const extra: Origin = { ...(from.provenance && { provenance: from.provenance }), ...(from.promotedFrom && { promotedFrom: from.promotedFrom }) };
+    try {
+      const record = meta ? await this.saveRaw(checked, meta.latestVersion, actor, note, 'file', extra) : await this.createRaw(checked, actor, note, 'file', extra);
+      await this.publish(key, record.version, actor, { note, ...(rollout && meta && meta.liveVersion > 0 && rollout.percent < 100 && { percent: rollout.percent }) });
+      return { result: 'created', version: (await this.version(key, record.version))! };
+    } catch (error) {
+      if (error instanceof RegistryError && error.code === 'CONFLICT') return this.release(file, actor, from, rollout);
+      throw error;
+    }
+  }
+
+  /**
    * Seeds a file from a repo: a screen the registry does not have is created and published; a changed
    * file becomes a draft; a file that matches a saved version changes nothing.
    */
   async seedFile(file: unknown, actor: Actor): Promise<'created' | 'draft' | 'same'> {
+    this.notInProd('seeding a screen from a file');
     const { file: checked } = await this.validate(file, actor);
     const key = registryKey(checked);
     const meta = await this.meta(key);

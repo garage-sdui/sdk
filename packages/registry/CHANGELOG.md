@@ -1,5 +1,11 @@
 # @garage/registry
 
+## 0.2.0
+
+### Minor Changes
+
+- `release()` makes a screen live in an environment and records where it came from (`provenance`, or `promotedFrom` for a promotion). The same content already live changes nothing, content an older version holds makes that version live again, and a hash that does not match the file is refused. A registry made with `{ env: 'prod' }` takes releases, promotions and rollbacks only: no create, save or seed.
+
 ## 0.1.3
 
 ### Patch Changes

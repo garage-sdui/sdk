@@ -188,3 +188,66 @@ describe.each(backends)('registry on %s', (_name, make) => {
     expect((await r.docHistory('profile', 'garage-web')).length).toBe(2);
   });
 });
+
+describe.each(backends)('environments on %s', (_name, make) => {
+  const from = { provenance: { repo: 'acme/sample', commit: 'abc1234', pr: 7 } };
+
+  it('release records where a version came from, and makes it live', async () => {
+    const r = new Registry(await make());
+    const first = await r.release(file('one'), ME, from);
+    expect(first).toMatchObject({ result: 'created', version: { version: 1, status: 'published', provenance: { repo: 'acme/sample', commit: 'abc1234', pr: 7 } } });
+    expect((await r.live('sample.help'))?.version).toBe(1);
+    const second = await r.release(file('two'), ME, { promotedFrom: { env: 'dev', version: 4 } });
+    expect(second.version).toMatchObject({ version: 2, promotedFrom: { env: 'dev', version: 4 } });
+    expect((await r.live('sample.help'))?.version).toBe(2);
+  });
+
+  it('release is idempotent by hash', async () => {
+    const r = new Registry(await make());
+    await r.release(file('one'), ME, from);
+    const again = await r.release(file('one'), ME, from);
+    expect(again.result).toBe('same');
+    expect((await r.versions('sample.help')).length).toBe(1);
+  });
+
+  it('release of content an older version holds makes that version live again, without a new one', async () => {
+    const r = new Registry(await make());
+    await r.release(file('one'), ME, from);
+    await r.release(file('two'), ME, from);
+    const back = await r.release(file('one'), ME, from);
+    expect(back.result).toBe('live');
+    expect(back.version.version).toBe(1);
+    expect((await r.live('sample.help'))?.version).toBe(1);
+    expect((await r.versions('sample.help')).length).toBe(2);
+  });
+
+  it('release rejects a hash that is not the file it came with', async () => {
+    const r = new Registry(await make());
+    await expect(r.release(file('one'), ME, { hash: 'sha256:00' })).rejects.toMatchObject({ code: 'INVALID' });
+    expect(await r.meta('sample.help')).toBeUndefined();
+  });
+
+  it('release can roll the new version out to a share, once a first one is live', async () => {
+    const r = new Registry(await make());
+    await r.release(file('one'), ME, from);
+    await r.release(file('two'), ME, from, { percent: 50 });
+    const meta = await r.meta('sample.help');
+    expect(meta?.liveVersion).toBe(1);
+    expect(meta?.rolling).toMatchObject({ version: 2, percent: 50 });
+  });
+
+  it('prod refuses create and save, and seeds, but allows a release and a rollback', async () => {
+    const backend = await make();
+    const dev = new Registry(backend, undefined, { env: 'dev' });
+    await dev.release(file('one'), ME, from);
+    await dev.release(file('two'), ME, from);
+    const prod = new Registry(backend, undefined, { env: 'prod' });
+    await expect(prod.create(file('x', { id: 'sample.other' }), ME)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(prod.save(file('x'), 2, ME)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(prod.seedFile(file('x'), ME)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await prod.release(file('three'), ME, from);
+    expect((await prod.live('sample.help'))?.version).toBe(3);
+    await prod.publish('sample.help', 1, ME);
+    expect((await prod.live('sample.help'))?.version).toBe(1);
+  });
+});
