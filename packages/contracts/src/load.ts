@@ -13,3 +13,6 @@ export function loadContracts(): Contract[] {
   }
   throw new Error('@garage/contracts has no contracts.json; build the package first.');
 }
+
+/** The ids of the core components, sorted. What an app that draws all of core says it contains. */
+export const coreIds = (): string[] => loadContracts().filter((c) => c.id.startsWith('core.')).map((c) => c.id).sort();

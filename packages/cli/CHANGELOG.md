@@ -1,5 +1,12 @@
 # @garage/cli
 
+## 0.4.1
+
+### Patch Changes
+
+- `coreIds()` lists the core components' ids, for a server that sends them as the list an app contains. `garage-team-components` reads each team package's `ids.json` and writes the full ids to `types.ts`.
+  - @garage/screen-schema@0.2.1
+
 ## 0.4.0
 
 ### Minor Changes

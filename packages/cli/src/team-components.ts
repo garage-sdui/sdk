@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Brings the components that teams publish (the @garage-teams/* packages installed in this app) into the app.
 // Run before a build. Writes <dir>/index.ts, which registers every component under the type name the team's
-// components file gives it, and <dir>/types.ts, the list of those type names. The app sends that list with each
+// package's index gives it, and <dir>/types.ts, the list of their ids. The app sends that list with each
 // screen request, so the server sends a team component only to an app that has it. types.ts imports no
 // component code, so server code can use it too.
 //   garage-team-components --kind web --dir src/team
@@ -40,19 +40,19 @@ const lines = [
   'export {};',
   '',
 ];
-/** The type names a team package's components file lists. */
-function typesOf(team: string): string[] {
-  const file = join(scope!, team, 'components.json');
+/** The component ids a team package lists in its ids.json (the team's components script writes it). */
+function idsOf(team: string): string[] {
+  const file = join(scope!, team, 'ids.json');
   if (!existsSync(file)) return [];
-  const list = JSON.parse(readFileSync(file, 'utf8')) as { type?: unknown }[];
-  return Array.isArray(list) ? list.map((c) => c.type).filter((t): t is string => typeof t === 'string') : [];
+  const list = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+  return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
 }
-const types = [...new Set(teams.flatMap(typesOf))].sort();
+const types = [...new Set(teams.flatMap(idsOf))].sort();
 
 mkdirSync(dir, { recursive: true });
 writeFileSync(join(dir, 'types.ts'), [
   '// Made by garage-team-components from the @garage-teams/* packages installed in this app. Do not edit.',
-  '/** The team components this app was built with. Sent as ctx.teamComponents with each screen request. */',
+  '/** The ids of the team components this app was built with. Server code sends them (with those of core) as ctx.components. */',
   `export const TEAM_COMPONENTS: readonly string[] = ${JSON.stringify(types)};`,
   '',
 ].join('\n'));

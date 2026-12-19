@@ -49,12 +49,12 @@ describe('garage-team-components', () => {
     expect(readFileSync(join(app, 'src/team/types.ts'), 'utf8')).toContain('TEAM_COMPONENTS: readonly string[] = [];');
   });
 
-  it('lists the component types the installed packages declare, for the app to send with its requests', () => {
+  it('lists the component ids the installed packages declare, for the app to send with its requests', () => {
     const app = appWith(['vehicles', 'upkeep', 'parts']);
     const scope = join(app, 'node_modules', '@garage-teams');
-    writeFileSync(join(scope, 'vehicles', 'components.json'), JSON.stringify([{ type: 'VinCard' }, { type: 'PlateBadge' }]));
-    writeFileSync(join(scope, 'upkeep', 'components.json'), JSON.stringify([{ type: 'ServiceTimeline' }]));
+    writeFileSync(join(scope, 'vehicles', 'ids.json'), JSON.stringify(['vehicles.VinCard.v1', 'vehicles.PlateBadge.v1']));
+    writeFileSync(join(scope, 'upkeep', 'ids.json'), JSON.stringify(['upkeep.ServiceTimeline.v1']));
     run(app, '--kind', 'web');
-    expect(readFileSync(join(app, 'src/team/types.ts'), 'utf8')).toContain('TEAM_COMPONENTS: readonly string[] = ["PlateBadge","ServiceTimeline","VinCard"];');
+    expect(readFileSync(join(app, 'src/team/types.ts'), 'utf8')).toContain('TEAM_COMPONENTS: readonly string[] = ["upkeep.ServiceTimeline.v1","vehicles.PlateBadge.v1","vehicles.VinCard.v1"];');
   });
 });

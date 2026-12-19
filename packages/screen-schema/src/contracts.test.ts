@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkContracts, loadContracts } from '@garage/contracts';
+import { checkContracts, coreIds, loadContracts } from '@garage/contracts';
 import { components } from './components.js';
 import { coreContracts } from './core-contracts.js';
 
@@ -24,5 +24,8 @@ describe('core contracts', () => {
     expect(checkContracts(all)).toEqual([]);
     expect(all.some((c) => c.id === 'core.Card.v1')).toBe(true);
     expect(all.some((c) => c.id === 'vehicles.VinCard.v1')).toBe(true);
+  });
+  it('coreIds lists every core component and nothing else', () => {
+    expect(coreIds()).toEqual(Object.keys(components).map((k) => `core.${k}.v1`).sort());
   });
 });
