@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { firstArgument, provenanceFrom, resolveEnv, type ResolvedEnv } from './environments.js';
+import { defaultSpace, firstArgument, provenanceFrom, resolveEnv, safeSpace, type ResolvedEnv } from './environments.js';
 import { diffLive, planPromotion, type LiveEntry } from './promote.js';
 import { execFileSync } from 'node:child_process';
 import { checkModuleFile, checkScreenFile, ModuleFile, registryKey, ScreenFile, type TeamComponent } from '@garage/screen-schema';
@@ -318,6 +318,39 @@ async function main() {
     return say(`✓ ${key} in ${e.name} is back on version ${(r.json as unknown as { liveVersion: number }).liveVersion}.`);
   }
 
+  if (command === 'preview') {
+    // This commit's screens in a space of their own: shown instead of the live ones for a request that names the
+    // space, and nowhere else. The space expires by itself; --close removes it now (when a pull request closes).
+    const named = valueOf('space');
+    const space = named === undefined ? defaultSpace(env, git) : safeSpace(named);
+    if (!space) return fail('Name the space: garage preview --space new-help-page (or run it from a git branch or a pull request).');
+    const e = valueOf('env') ? environment(valueOf('env')) : undefined;
+    const bearer = e ? await tokenFor(e) : await token();
+    if (flag('close')) {
+      const r = await call('DELETE', `/previews/${space}`, undefined, bearer, e?.screens);
+      if (!r.ok) return fail(`✗ ${r.json.message ?? r.status}`);
+      return say(`✓ preview space ${space} removed (${(r.json as unknown as { removed: number }).removed} items).`);
+    }
+    const problems = checkLocal();
+    if (problems.length > 0) {
+      for (const p of problems) console.error(`✗ ${p}`);
+      return fail('Fix these first. Nothing was put in the space.');
+    }
+    const { screens } = load();
+    let refused = 0;
+    for (const s of screens) {
+      const r = await call('POST', `/previews/${space}/screens`, { file: s.body }, bearer, e?.screens);
+      if (!r.ok) {
+        refused += 1;
+        console.error(`✗ ${relative(process.cwd(), s.file)}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
+        continue;
+      }
+      say(`✓ ${relative(process.cwd(), s.file)}: in ${space}`);
+    }
+    if (refused > 0) return fail(`${refused} screen${refused === 1 ? '' : 's'} was refused. The rest are in the space.`);
+    return say(`Open the web app with ?preview=${space} to see them. The space expires in seven days; garage preview --close removes it now.`);
+  }
+
   if (command === 'lint') {
     // Who may import whom in this team repo. No platform needed.
     const { lint, teamRules } = await import('./lint.js');
@@ -343,7 +376,7 @@ async function main() {
     return say(`✓ wrote version ${live.version} to ${target}`);
   }
 
-  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file\ngarage publish --env <dev|staging|prod>   release this commit\'s screens to an environment, with where they came from\ngarage diff --from <env> --to <env> [module]   what differs between two environments\ngarage promote --from <env> --to <env> [module|screen] [--percent N] [--dry-run]   copy what is live in one environment to the next\ngarage rollback <screen> --env <env> [--to N]   go back to an earlier version');
+  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file\ngarage publish --env <dev|staging|prod>   release this commit\'s screens to an environment, with where they came from\ngarage diff --from <env> --to <env> [module]   what differs between two environments\ngarage promote --from <env> --to <env> [module|screen] [--percent N] [--dry-run]   copy what is live in one environment to the next\ngarage rollback <screen> --env <env> [--to N]   go back to an earlier version\ngarage preview [--space name] [--env dev] [--close]   put this commit\'s screens in a throwaway space; open the web app with ?preview=<space>');
   process.exit(command ? 1 : 0);
 }
 

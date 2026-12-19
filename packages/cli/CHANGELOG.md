@@ -1,5 +1,11 @@
 # @garage/cli
 
+## 0.6.0
+
+### Minor Changes
+
+- `garage preview` puts this commit's screens in a throwaway preview space (`pr-<number>` in a pull request run, else the branch name), shown by the web app with `?preview=<space>`. `--close` removes the space at once.
+
 ## 0.5.1
 
 ### Patch Changes
