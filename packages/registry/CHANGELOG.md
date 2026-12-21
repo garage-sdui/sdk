@@ -1,5 +1,12 @@
 # @garage/registry
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [2fcd9df]
+  - @garage/screen-schema@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
