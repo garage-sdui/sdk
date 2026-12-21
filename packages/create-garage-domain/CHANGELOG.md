@@ -1,5 +1,11 @@
 # create-garage-domain
 
+## 0.4.2
+
+### Patch Changes
+
+- The templates ask for the current platform packages, so a new repo installs from a fresh registry.
+
 ## 0.4.1
 
 ### Patch Changes
