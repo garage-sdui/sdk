@@ -12,10 +12,9 @@ describe('renderer', () => {
     expect(safe.elements.c).toBeUndefined();
   });
   it('draws the fallback the server keeps on a team component, when this app was built without it', () => {
-    const table = componentTable([{ type: 'VinCard', description: 'A vehicle card.', since: '1.1.0', propsSchema: { properties: { vin: {} } }, fallback: { type: 'Text', props: { text: 'Update the app.' } } }]);
-    const sent = specFor({ root: 'a', elements: { a: { type: 'VinCard', props: { vin: 'X' } } } }, '1.1.0', table, () => true);
-    const safe = sanitize(sent as never, (t) => t !== 'VinCard');
-    expect(safe.elements.a).toMatchObject({ type: 'Text', props: { text: 'Update the app.' } });
+    const sent = specFor({ root: 'a', elements: { a: { type: 'vehicles.VinCard', props: { vin: 'X' } } } }, '1.1.0', componentTable(), () => true);
+    const safe = sanitize(sent as never, (t) => t !== 'vehicles.VinCard');
+    expect(safe.elements.a).toMatchObject({ type: 'Text', props: { text: "Update the app to see this vehicle's card." } });
     expect(safe.issues).toEqual([]);
   });
   it('stops loops', () => {

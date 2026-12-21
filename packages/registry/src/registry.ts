@@ -135,7 +135,7 @@ export class Registry {
     if (!mayPublish(actor.namespace, parsed.data.id.split('.')[0]!)) {
       throw new RegistryError('FORBIDDEN', `You may publish "${actor.namespace}.*" screens only.`);
     }
-    return { file: parsed.data, table: componentTable(ctx.teamComponents) };
+    return { file: parsed.data, table: componentTable() };
   }
 
   private audit1(key: string, actor: Actor, action: AuditAction, version: number, note: string): Item2 {
@@ -348,54 +348,7 @@ export class Registry {
     }
   }
 
-  /**
-   * Seeds a file from a repo: a screen the registry does not have is created and published; a changed
-   * file becomes a draft; a file that matches a saved version changes nothing.
-   */
-  async seedFile(file: unknown, actor: Actor): Promise<'created' | 'draft' | 'same'> {
-    this.notInProd('seeding a screen from a file');
-    const { file: checked } = await this.validate(file, actor);
-    const key = registryKey(checked);
-    const meta = await this.meta(key);
-    if (!meta) {
-      try {
-        await this.create(checked, actor, 'From the repository', 'file');
-        await this.publish(key, 1, actor, { note: 'First version' });
-        return 'created';
-      } catch (error) {
-        if (error instanceof RegistryError && error.code === 'CONFLICT') return this.seedFile(file, actor);
-        throw error;
-      }
-    }
-    const hash = hashOf(checked);
-    if ((await this.versions(key)).some((v) => v.hash === hash)) return 'same';
-    try {
-      await this.save(checked, meta.latestVersion, actor, 'Changed in the repository', 'file');
-    } catch (error) {
-      if (error instanceof RegistryError && error.code === 'CONFLICT') return this.seedFile(file, actor);
-      throw error;
-    }
-    return 'draft';
-  }
-
-  /**
-   * Like seedFile, then makes the version with this content the live one. For development: a saved file
-   * shows up at once. 'live' when it was made live now; 'same' when it already was.
-   */
-  async seedFileLive(file: unknown, actor: Actor): Promise<'created' | 'live' | 'same'> {
-    const result = await this.seedFile(file, actor);
-    if (result === 'created') return 'created';
-    const { file: checked } = await this.validate(file, actor);
-    const key = registryKey(checked);
-    const hash = hashOf(checked);
-    const meta = await this.meta(key);
-    const mine = (await this.versions(key)).find((v) => v.hash === hash);
-    if (!meta || !mine || meta.liveVersion === mine.version) return 'same';
-    await this.publish(key, mine.version, actor, { note: 'Published from the repository, live' });
-    return 'live';
-  }
-
-  // ---- documents: modules, profiles, graphs, team components ----------------------------------
+  // ---- documents: modules, profiles, graphs ----------------------------------
 
   private dpk = (kind: DocKind, id: string) => `${kind.toUpperCase()}#${id}`;
 

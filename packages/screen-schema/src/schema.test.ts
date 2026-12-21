@@ -70,37 +70,32 @@ describe('versions', () => {
   });
   it('swap in fallbacks for an older app, and keep the new component for a current one', () => {
     const layout = { root: 'a', elements: { a: { type: 'DataTable', props: { rows: { $state: '/r' }, columns: [{ field: 'x', label: 'X' }] } } } };
-    expect(specFor(layout, '1.0.0').elements.a!.type).toBe('Text');
-    expect(specFor(layout, '1.1.0').elements.a!.type).toBe('DataTable');
+    const all = hasFromList(['core.DataTable.v1', 'core.Text.v1']);
+    expect(specFor(layout, '1.0.0', componentTable(), all).elements.a!.type).toBe('Text');
+    expect(specFor(layout, '1.1.0', componentTable(), all).elements.a!.type).toBe('DataTable');
   });
 });
 
 describe('team components', () => {
-  const vinCard = { type: 'shop.VinCard', description: 'A vehicle card.', since: '1.1.0', propsSchema: { properties: { vin: {} }, required: ['vin'] }, fallback: { type: 'Text', props: { text: 'Update the app to see this card.' } } };
-  const table = componentTable([vinCard]);
-  const layout = { root: 'a', elements: { a: { type: 'shop.VinCard', props: { vin: { $state: '/v/vin' } } } } };
+  const table = componentTable();
+  const instead = "Update the app to see this vehicle's card.";
+  const layout = { root: 'a', elements: { a: { type: 'vehicles.VinCard', props: { vin: { $state: '/v/vin' } } } } };
   type Out = { elements: Record<string, { type: string; props: Record<string, unknown>; fallback?: { type: string; props: Record<string, unknown> } }> };
 
   it('become their fallback for an app that was not built with them', () => {
-    const out = specFor(layout, '1.1.0', table, hasFromList(['core.Text.v1', 'shop.OtherCard.v1'])) as Out;
-    expect(out.elements.a).toMatchObject({ type: 'Text', props: { text: 'Update the app to see this card.' } });
+    const out = specFor(layout, '1.1.0', table, hasFromList(['core.Text.v1', 'vehicles.OtherCard.v1'])) as Out;
+    expect(out.elements.a).toMatchObject({ type: 'Text', props: { text: instead } });
     expect(out.elements.a!.fallback).toBeUndefined();
   });
 
   it('are sent to an app that has them, with a core fallback in case it does not after all', () => {
-    const out = specFor(layout, '1.1.0', table, hasFromList(['core.Text.v1', 'shop.VinCard.v1'])) as Out;
-    expect(out.elements.a!.type).toBe('shop.VinCard');
-    expect(out.elements.a!.fallback).toEqual({ type: 'Text', props: { text: 'Update the app to see this card.' } });
-  });
-
-  it('are sent with that fallback to an app that sends no list, as apps did before', () => {
-    const out = specFor(layout, '1.1.0', table) as Out;
-    expect(out.elements.a!.type).toBe('shop.VinCard');
-    expect(out.elements.a!.fallback?.type).toBe('Text');
+    const out = specFor(layout, '1.1.0', table, hasFromList(['core.Text.v1', 'vehicles.VinCard.v1'])) as Out;
+    expect(out.elements.a!.type).toBe('vehicles.VinCard');
+    expect(out.elements.a!.fallback).toEqual({ type: 'Text', props: { text: instead, tone: 'muted' } });
   });
 
   it('still follow the renderer version first', () => {
-    expect((specFor(layout, '1.0.0', table, hasFromList(['core.Text.v1', 'shop.VinCard.v1'])) as Out).elements.a!.type).toBe('Text');
+    expect((specFor(layout, '1.0.0', table, hasFromList(['core.Text.v1', 'vehicles.VinCard.v1'])) as Out).elements.a!.type).toBe('Text');
   });
 
   it('leave core components without a fallback field', () => {

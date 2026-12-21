@@ -92,7 +92,7 @@ export const components = {
 export type CoreType = keyof typeof components;
 export const CORE_TYPES = Object.keys(components) as CoreType[];
 
-/** A component a team owns: published with its module, drawn by the shells once they have it. */
+/** A component a team owns, as its contract describes it: the apps that were built with it draw it. */
 export interface TeamComponent {
   type: string;
   description: string;
@@ -118,27 +118,24 @@ let domain: readonly TeamComponent[] | undefined;
 export const domainComponents = (): readonly TeamComponent[] =>
   (domain ??= loadContracts().filter((c) => isComponentId(c.id) && !c.id.startsWith('core.') && c.fallback).map(contractToTeam));
 
-/** The contracts' components, then any more (a team's own list, which wins for the same type). */
-const withDomain = (extra: readonly TeamComponent[]): readonly TeamComponent[] => [...domainComponents().filter((d) => !extra.some((e) => e.type === d.type)), ...extra];
-
 /** What the version logic knows of a component. `team` marks one a team owns, which an app has only if it was built with it. */
 export type ComponentTable = Record<string, Pick<ComponentDef, 'since' | 'fallback' | 'propsSince' | 'container'> & { team?: true }>;
 
-/** The core components plus any team components, in the shape the version logic needs. */
-export function componentTable(extra: readonly TeamComponent[] = []): ComponentTable {
+/** The core components plus the teams' own, in the shape the version logic needs. */
+export function componentTable(): ComponentTable {
   const table: ComponentTable = Object.fromEntries(Object.entries(components).map(([type, d]) => [type, { since: d.since, ...(d.fallback && { fallback: d.fallback }), ...(d.propsSince && { propsSince: d.propsSince }), ...(d.container && { container: d.container }) }]));
-  for (const team of withDomain(extra)) table[team.type] = { since: team.since, fallback: team.fallback, team: true, ...(team.container && { container: true }) };
+  for (const team of domainComponents()) table[team.type] = { since: team.since, fallback: team.fallback, team: true, ...(team.container && { container: true }) };
   return table;
 }
 
 /** Checks one element's props against its component. Returns messages; empty means fine. */
-export function propProblems(type: string, props: unknown, extra: readonly TeamComponent[] = []): string[] {
+export function propProblems(type: string, props: unknown): string[] {
   const name = normType(type);
   if (Object.hasOwn(components, name)) {
     const result = components[name as CoreType].props.safeParse(props);
     return result.success ? [] : result.error.issues.map((issue) => `${issue.path.join('.') || 'props'}: ${issue.message}`);
   }
-  const team = withDomain(extra).find((item) => item.type === name);
+  const team = domainComponents().find((item) => item.type === name);
   if (!team) return [`unknown component "${type}"`];
   if (typeof props !== 'object' || props === null) return ['props must be an object'];
   const known = Object.keys(team.propsSchema.properties ?? {});
@@ -148,31 +145,3 @@ export function propProblems(type: string, props: unknown, extra: readonly TeamC
   ];
 }
 
-/**
- * Checks the components a team publishes. A bad `since` would break every team's screens, and a core name
- * would replace a core component, so both are refused here, before anything is stored.
- */
-export function checkTeamComponents(list: unknown, taken: readonly string[] = []): string[] {
-  if (list === undefined) return [];
-  if (!Array.isArray(list)) return ['components must be a list'];
-  const problems: string[] = [];
-  const seen = new Set<string>();
-  list.forEach((c, i) => {
-    const at = `components[${i}]`;
-    if (typeof c !== 'object' || c === null) return void problems.push(`${at}: must be an object`);
-    const d = c as Partial<TeamComponent>;
-    if (typeof d.type !== 'string' || !/^[A-Z][A-Za-z0-9]{1,40}$/.test(d.type)) problems.push(`${at}.type: a name such as VinCard`);
-    else {
-      if (Object.hasOwn(components, d.type)) problems.push(`${at}.type: "${d.type}" is a core component and cannot be replaced`);
-      if (taken.includes(d.type)) problems.push(`${at}.type: "${d.type}" is already published by another module`);
-      if (seen.has(d.type)) problems.push(`${at}.type: "${d.type}" appears twice`);
-      seen.add(d.type);
-    }
-    if (typeof d.since !== 'string' || !/^\d+\.\d+\.\d+$/.test(d.since)) problems.push(`${at}.since: a version such as 1.1.0`);
-    else if (compareVersions(d.since, RENDERER_VERSION) > 0) problems.push(`${at}.since: ${d.since} is newer than the renderer (${RENDERER_VERSION})`);
-    const fb = d.fallback as { type?: unknown } | undefined;
-    if (!fb || typeof fb.type !== 'string' || !Object.hasOwn(components, fb.type)) problems.push(`${at}.fallback.type: must be a core component`);
-    if (!d.propsSchema || typeof d.propsSchema !== 'object') problems.push(`${at}.propsSchema: required`);
-  });
-  return problems;
-}

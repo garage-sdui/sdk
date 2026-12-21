@@ -1,6 +1,6 @@
 import { Kind, parse, validate, type DocumentNode, type GraphQLSchema, type SelectionSetNode } from 'graphql';
 import { normType } from '@garage/contracts';
-import { componentTable, propProblems, type TeamComponent } from './components.js';
+import { componentTable, propProblems } from './components.js';
 import { compareVersions, SUPPORTED_RENDERERS } from './renderer.js';
 import { MAX_ELEMENTS, MAX_FALLBACKS, MAX_LAYOUT_BYTES, RESERVED_STATE, ScreenFile, minRendererFor, moduleOf, type ModuleFile, type ScreenFile as ScreenFileT } from './screen.js';
 import { statePaths } from './state.js';
@@ -57,7 +57,6 @@ export function covered(path: string, shape: QueryShape): boolean {
 export interface CheckContext {
   /** The module that owns the screen. */
   module?: ModuleFile;
-  teamComponents?: readonly TeamComponent[];
   /** The live public graph: when given, the query and every mutation are validated against it. */
   graph?: GraphQLSchema;
   /** Flags that exist (every module's list); a flag outside it is refused. */
@@ -77,12 +76,12 @@ export function checkScreenFile(input: unknown, ctx: CheckContext = {}): string[
   if (Object.keys(elements).length > MAX_ELEMENTS) say('layout', `has more than ${MAX_ELEMENTS} elements`);
   if (!elements[root]) say('layout.root', `"${root}" is not an element`);
 
-  const table = componentTable(ctx.teamComponents);
+  const table = componentTable();
   const parents = new Map<string, string>();
   if (file.flag && ctx.knownFlags && !ctx.knownFlags.has(file.flag)) say('flag', `"${file.flag}" is not listed in any module.json`);
   if (file.flag && ctx.module && !ctx.module.flags.includes(file.flag)) say('flag', `"${file.flag}" is not listed in this module's module.json`);
   for (const [id, element] of Object.entries(elements)) {
-    for (const problem of propProblems(element.type, element.props, ctx.teamComponents)) say(`layout.elements.${id}.props`, problem);
+    for (const problem of propProblems(element.type, element.props)) say(`layout.elements.${id}.props`, problem);
     if (element.children && !table[normType(element.type)]?.container) say(`layout.elements.${id}`, `${element.type} cannot have children`);
     for (const child of element.children ?? []) {
       if (!elements[child]) say(`layout.elements.${id}.children`, `"${child}" is not an element`);
@@ -92,7 +91,7 @@ export function checkScreenFile(input: unknown, ctx: CheckContext = {}): string[
     let depth = 0;
     for (let f = element.fallback; f; f = f.fallback) {
       depth += 1;
-      for (const problem of propProblems(f.type, f.props, ctx.teamComponents)) say(`layout.elements.${id}.fallback`, problem);
+      for (const problem of propProblems(f.type, f.props)) say(`layout.elements.${id}.fallback`, problem);
       if (depth > MAX_FALLBACKS) say(`layout.elements.${id}.fallback`, `at most ${MAX_FALLBACKS} in a row`);
     }
     // Only the element's own values are checked, so on a box around other elements it would protect none of them.

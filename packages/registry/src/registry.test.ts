@@ -119,28 +119,6 @@ describe.each(backends)('registry on %s', (_name, make) => {
     await expect(r.remove('sample.help', ME)).rejects.toMatchObject({ code: 'INVALID' });
   }, 30_000);
 
-  it('seeds live for development: a changed file becomes the live version, and one already live changes nothing', async () => {
-    const r = await fresh();
-    expect(await r.seedFileLive(file('one'), ME)).toBe('created');
-    expect(await r.seedFileLive(file('two'), ME)).toBe('live');
-    expect((await r.meta('sample.help'))?.liveVersion).toBe(2);
-    expect(await r.seedFileLive(file('two'), ME)).toBe('same');
-    // Going back to content that was saved before makes that version live again.
-    expect(await r.seedFileLive(file('one'), ME)).toBe('live');
-    expect((await r.meta('sample.help'))?.liveVersion).toBe(1);
-  });
-
-  it('seeds from files: new goes live, changed becomes a draft, the same changes nothing, and two seeds at once are fine', async () => {
-    const r = await fresh();
-    expect(await r.seedFile(file('one'), ME)).toBe('created');
-    expect(await r.seedFile(file('one'), ME)).toBe('same');
-    expect(await r.seedFile(file('two'), ME)).toBe('draft');
-    expect((await r.meta('sample.help'))?.liveVersion).toBe(1);
-    const r2 = await fresh();
-    const both = await Promise.all([r2.seedFile(file('a', { id: 'sample.x' }), ME), r2.seedFile(file('a', { id: 'sample.x' }), ME)]);
-    expect(both.sort()).toEqual(['created', 'same'].sort());
-  });
-
   it('rolls a version out to a share of people, the same people each time, and stops it', async () => {
     const r = await fresh();
     await r.create(file('one'), ME);
@@ -297,7 +275,7 @@ describe.each(backends)('environments on %s', (_name, make) => {
     expect((await prod.versions('sample.help')).length).toBe(1);
   });
 
-  it('prod refuses create and save, and seeds, but allows a release and a rollback', async () => {
+  it('prod refuses create and save, but allows a release and a rollback', async () => {
     const backend = await make();
     const dev = new Registry(backend, undefined, { env: 'dev' });
     await dev.release(file('one'), ME, from);
@@ -305,7 +283,6 @@ describe.each(backends)('environments on %s', (_name, make) => {
     const prod = new Registry(backend, undefined, { env: 'prod' });
     await expect(prod.create(file('x', { id: 'sample.other' }), ME)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(prod.save(file('x'), 2, ME)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(prod.seedFile(file('x'), ME)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await prod.release(file('three'), ME, from);
     expect((await prod.live('sample.help'))?.version).toBe(3);
     await prod.publish('sample.help', 1, ME);

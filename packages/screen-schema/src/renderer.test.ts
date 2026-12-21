@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compareVersions, RENDERER_VERSION, SUPPORTED_RENDERERS } from './renderer.js';
 import { componentTable } from './components.js';
+import { canonicalType } from '@garage/contracts';
 import { hasFromList, minRendererFor, missingEssential, ScreenElement, specFor } from './screen.js';
 
 // Web, mobile and the screens release on their own, so an app that has not been updated yet still asks for
@@ -39,8 +40,9 @@ describe('which renderers are supported', () => {
     const layout = { root: newer[0]![0], elements } as never;
     // With their fallbacks, these elements need nothing newer than the oldest supported renderer.
     expect(minRendererFor(layout, table)).toBe(oldest);
+    const everything = hasFromList(Object.keys(table).map((type) => canonicalType(type)));
     for (const renderer of SUPPORTED_RENDERERS) {
-      const drawn = specFor(layout, renderer, table) as { elements: Record<string, { type: string }> };
+      const drawn = specFor(layout, renderer, table, everything) as { elements: Record<string, { type: string }> };
       for (const [id, element] of Object.entries(drawn.elements)) {
         expect(compareVersions(table[element.type]!.since, renderer), `${id} on renderer ${renderer}`).toBeLessThanOrEqual(0);
       }
@@ -50,13 +52,12 @@ describe('which renderers are supported', () => {
   });
 });
 
-// An app says which components it contains. What it names decides; an app that names nothing is judged by its
-// renderer version, as every app was before apps sent a list.
+// Every app says which components it contains, and what it names decides.
 describe('the component list an app sends', () => {
   const table = componentTable();
   type Out = { elements: Record<string, { type: string; props: Record<string, unknown>; fallback?: { type: string } }> };
   const layout = { root: 'a', elements: { a: { type: 'Details', props: { summary: 'More' }, children: ['b'] }, b: { type: 'vehicles.VinCard', props: { vin: 'X' } } } } as never;
-  const drawn = (renderer: string, has?: ReturnType<typeof hasFromList>) => (specFor(layout, renderer, table, has) as Out).elements;
+  const drawn = (renderer: string, has: ReturnType<typeof hasFromList>) => (specFor(layout, renderer, table, has) as Out).elements;
 
   it('list decides when sent', () => {
     const out = drawn('1.1.0', hasFromList(['core.Card.v1', 'core.Text.v1']));
@@ -70,22 +71,6 @@ describe('the component list an app sends', () => {
 
   it('a core component missing from the list falls back even for a new renderer', () => {
     expect(drawn('9.9.9', hasFromList(['core.Card.v1', 'core.Text.v1'])).a!.type).toBe('Card');
-  });
-
-  it("old app without a list gets today's layout", () => {
-    const old = drawn('1.0.0');
-    expect(old.a!.type).toBe('Card');
-    expect(old.b!.type).toBe('Text');
-    const current = drawn('1.1.0');
-    expect(current.a!.type).toBe('Details');
-    expect(current.b!.type).toBe('vehicles.VinCard');
-    expect(current.b!.fallback?.type).toBe('Text');
-  });
-
-  it('an older app that names team components by bare name is still understood', () => {
-    expect(drawn('1.1.0', hasFromList(undefined, ['VinCard'])).b!.type).toBe('vehicles.VinCard');
-    expect(drawn('1.1.0', hasFromList(undefined, ['Other'])).b!.type).toBe('Text');
-    expect(drawn('1.1.0', hasFromList(undefined, ['Other'])).a!.type).toBe('Details');
   });
 
   it('any spelling of a component name is the same component', () => {
@@ -117,7 +102,7 @@ describe('essential elements', () => {
 
   it('names the essential element an app lacks, though its fallback would draw', () => {
     expect(missingEssential(page(true), '1.1.0', table, noCard)).toEqual(['b']);
-    expect(missingEssential(page(true), '1.0.0', table)).toEqual(['b']);
+    expect(missingEssential(page(true), '1.0.0', table, all)).toEqual(['b']);
   });
 
   it('ignores an element that is not essential', () => {

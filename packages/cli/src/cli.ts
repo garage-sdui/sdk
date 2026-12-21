@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { defaultSpace, firstArgument, provenanceFrom, resolveEnv, safeSpace, type ResolvedEnv } from './environments.js';
+import { publishAll } from './publish.js';
 import { diffLive, planPromotion, planRollout, type LiveEntry } from './promote.js';
 import { execFileSync } from 'node:child_process';
 import { checkModuleFile, checkScreenFile, ModuleFile, registryKey, ScreenFile } from '@garage/screen-schema';
@@ -28,7 +29,7 @@ const args = process.argv.slice(2);
 const command = args[0];
 const flag = (name: string) => args.includes(`--${name}`);
 /** The screen or module a command names, wherever it stands among the flags. */
-const subject = firstArgument(args, ['from', 'to', 'env', 'percent', 'rollout', 'version', 'space']);
+const subject = firstArgument(args, ['from', 'to', 'env', 'percent', 'version', 'space']);
 /** The value after a flag: --rollout 10 */
 const valueOf = (name: string) => { const at = args.indexOf(`--${name}`); return at >= 0 ? args[at + 1] : undefined; };
 const option = (name: string) => {
@@ -183,76 +184,24 @@ async function main() {
       for (const p of problems) console.error(`✗ ${p}`);
       return fail('Fix these first. Nothing was published.');
     }
+    // Without --env: the screen service this command line points at, such as the stack on this computer.
+    const named = valueOf('env');
+    const target: ResolvedEnv = named === undefined ? { name: 'dev', screens: screensUrl, identity: undefined } : environment(named);
     const bearer = await token();
-    // 1. The schema is checked, and nothing is written if it fails.
-    const schema = await checkSchema(bearer);
-    if (schema.problems.length > 0) {
-      for (const p of schema.problems) console.error(`✗ ${p}`);
-      return fail('Fix these first. Nothing was published.');
-    }
+    const targetBearer = await tokenFor(target);
     const { modules, screens } = load();
-    const target = valueOf('env');
-    if (target !== undefined) {
-      // A release: the screens as this commit has them, made live in that environment, with where they came from.
-      const e = environment(target);
-      const bearerEnv = await tokenFor(e);
-      const origin = provenanceFrom(env, git);
-      for (const m of modules) {
-        const r = await call('PUT', `/modules/${m.body.id}`, { module: m.body }, bearerEnv, e.screens);
-        if (!r.ok) return fail(`✗ ${m.file}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
-      }
-      let refused = 0;
-      for (const s of screens) {
-        const r = await call('POST', '/releases', { file: s.body, ...(origin && { provenance: origin }) }, bearerEnv, e.screens);
-        if (!r.ok) {
-          refused += 1;
-          console.error(`✗ ${relative(process.cwd(), s.file)}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
-          continue;
-        }
-        const out = r.json as unknown as { result: string; version: number };
-        say(`${out.result === 'same' ? '·' : '✓'} ${relative(process.cwd(), s.file)}: ${out.result === 'same' ? `unchanged (version ${out.version})` : `live in ${e.name} as version ${out.version}`}`);
-      }
-      return refused > 0 ? fail(`${refused} screen${refused === 1 ? '' : 's'} was refused by ${e.name}. The rest were released.`) : undefined;
-    }
-    // With --rollout 10 a changed screen goes to 10% of people first, not to nobody (a draft) or everybody.
-    const rollout = valueOf('rollout') === undefined ? undefined : Number(valueOf('rollout'));
-    if (rollout !== undefined && (!Number.isInteger(rollout) || rollout < 1 || rollout > 99)) return fail('--rollout takes a share from 1 to 99, for example: garage publish --rollout 10');
-    if (rollout && flag('live')) return fail('Use --live or --rollout, not both.');
-    // 2. The schema (screens are checked against it), then the module files.
-    if (config.graph) {
-      const sdl = readFileSync(config.graph.schema, 'utf8');
-      const r = await call('PUT', `/graph/${config.graph.name}`, { sdl, url: config.graph.url }, bearer);
-      if (!r.ok) return fail(`✗ schema: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
-      say(`✓ schema "${config.graph.name}" published (version ${(r.json as { version?: number }).version})`);
-    }
-    for (const m of modules) {
-      const r = await call('PUT', `/modules/${m.body.id}`, { module: m.body }, bearer);
-      if (!r.ok) return fail(`✗ ${m.file}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
-      say(`✓ module ${m.body.id} published`);
-    }
-    // 3. Every screen is checked against the graph as it is now, before any is written: all of them, or none.
-    // The schema and modules above only add, so they may go first. A screen that needs another team's field waits
-    // until that team publishes (the stack's publish job tries again).
-    const screenProblems = await checkScreens(bearer);
-    if (screenProblems.length > 0) {
-      for (const p of screenProblems) console.error(`✗ ${p}`);
-      return fail(`No screen was published${config.graph || modules.length ? ' (the schema and module files were)' : ''}. Fix these, or wait for the team whose field is missing.`);
-    }
-    let failed = 0;
-    for (const s of screens) {
-      // With --live (used while developing) a changed screen goes live at once instead of waiting as a draft.
-      const r = await call('POST', '/screens-from-file', { file: s.body, ...(flag('live') && { live: true }), ...(rollout && { rollout }) }, bearer);
-      if (!r.ok) {
-        failed += 1;
-        console.error(`✗ ${relative(process.cwd(), s.file)}: ${r.json.message}\n${(r.json.problems ?? []).map((p) => `  - ${p}`).join('\n')}`);
-        continue;
-      }
-      const result = (r.json as { result: string }).result;
-      say(`${result === 'same' ? '·' : '✓'} ${relative(process.cwd(), s.file)}: ${result === 'created' ? 'new, live' : result === 'live' ? 'changed: published, live' : result === 'rolling' ? `changed: rolling out to ${rollout}% of people` : result === 'draft' ? 'changed: saved as a draft, publish it in the studio' : 'unchanged'}`);
-    }
-    // Only a change made between the check and the write (another publish, a lost connection) ends up here.
-    if (failed > 0) return fail(`${failed} screen${failed === 1 ? '' : 's'} could not be published. The rest were.`);
-    return;
+    const out = await publishAll({
+      call: (method, path, body, base) => call(method, path, body, base === graphUrl ? bearer : targetBearer, base === graphUrl ? undefined : base),
+      graphUrl,
+      screensUrl: target.screens,
+      ...(config.graph && { graph: { name: config.graph.name, sdl: readFileSync(config.graph.schema, 'utf8'), url: config.graph.url } }),
+      modules,
+      screens: screens.map((screen) => ({ file: relative(process.cwd(), screen.file), body: screen.body })),
+      provenance: provenanceFrom(env, git),
+    });
+    for (const line of out.lines) say(line);
+    for (const error of out.errors) console.error(error);
+    return out.failed ? fail('Not everything was published.') : undefined;
   }
 
   if (command === 'diff') {
@@ -391,7 +340,7 @@ async function main() {
     return say(`✓ wrote version ${live.version} to ${target}`);
   }
 
-  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--live | --rollout N]   publish the schema, modules and screens as this team; --live makes changes live, --rollout 10 sends them to 10% of people\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file\ngarage publish --env <dev|staging|prod>   release this commit\'s screens to an environment, with where they came from\ngarage diff --from <env> --to <env> [module]   what differs between two environments\ngarage promote --from <env> --to <env> [module|screen] [--percent N] [--dry-run]   copy what is live in one environment to the next\ngarage rollback <screen> --env <env> [--to N]   go back to an earlier version\ngarage rollout <screen> --env <env> (--percent N | --stop) [--version N]   send what is rolling out to more people (100 is everyone), or stop it\ngarage preview [--space name] [--env dev] [--close]   put this commit\'s screens in a throwaway space; open the web app with ?preview=<space>');
+  say('garage check [--remote]    check screens and module files; --remote also checks against the live graph\ngarage publish [--env E]     publish the schema and modules, and release every screen with where it came from\ngarage lint                check who imports whom in this repo (graph and service apart, modules apart)\ngarage pull <screen>       write the live version back to the file\ngarage publish --env <dev|staging|prod>   release this commit\'s screens to an environment, with where they came from\ngarage diff --from <env> --to <env> [module]   what differs between two environments\ngarage promote --from <env> --to <env> [module|screen] [--percent N] [--dry-run]   copy what is live in one environment to the next\ngarage rollback <screen> --env <env> [--to N]   go back to an earlier version\ngarage rollout <screen> --env <env> (--percent N | --stop) [--version N]   send what is rolling out to more people (100 is everyone), or stop it\ngarage preview [--space name] [--env dev] [--close]   put this commit\'s screens in a throwaway space; open the web app with ?preview=<space>');
   process.exit(command ? 1 : 0);
 }
 

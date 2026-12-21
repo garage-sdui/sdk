@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { canonicalType, normType, parts, shortType, type ComponentId } from '@garage/contracts';
+import { canonicalType, normType, shortType, type ComponentId } from '@garage/contracts';
 import { ActionList, ScreenIdSchema, StoredAction } from './actions.js';
 import { componentTable, type ComponentTable } from './components.js';
 import { compareVersions } from './renderer.js';
@@ -149,13 +149,9 @@ export function minRendererFor(layout: { elements: Record<string, Drawable> }, t
   return min;
 }
 
-/**
- * Whether an app has a component, by its full id. Built from the list the app sends (`hasFromList`); without
- * one, the renderer version decides, and every team component counts as there, as it did before apps sent a list.
- */
+/** Whether an app has a component, by its full id. Built from the list the app sends (`hasFromList`). */
 export type HasComponent = (id: ComponentId) => boolean;
-const isThere = (type: string, has: HasComponent | undefined) => {
-  if (!has) return true;
+const isThere = (type: string, has: HasComponent) => {
   try {
     return has(canonicalType(type));
   } catch {
@@ -163,28 +159,17 @@ const isThere = (type: string, has: HasComponent | undefined) => {
   }
 };
 
-/**
- * What an app has, from what it sent. `list` is every component id it contains. An older app sends only the
- * names of its team components (`legacyTeam`): it has all of core and those, matched by their bare name.
- * Neither sent: undefined, and the renderer version alone decides.
- */
-export function hasFromList(list?: readonly string[] | null, legacyTeam?: readonly string[] | null): HasComponent | undefined {
-  if (Array.isArray(list)) {
-    const ids = new Set(list.map((item) => { try { return canonicalType(item); } catch { return item; } }));
-    return (id) => ids.has(id);
-  }
-  if (Array.isArray(legacyTeam)) {
-    const names = new Set(legacyTeam);
-    return (id) => id.startsWith('core.') || names.has(shortType(id)) || names.has(parts(id)[1]!);
-  }
-  return undefined;
+/** What an app has, from the list of component ids it sent. */
+export function hasFromList(list: readonly string[]): HasComponent {
+  const ids = new Set(list.map((item) => { try { return canonicalType(item); } catch { return item; } }));
+  return (id) => ids.has(id);
 }
 
 /**
  * The ids of the essential elements this app cannot draw itself (its renderer is too old, or it lacks the
  * component). Their fallbacks do not count. Run it on the layout a person may see, after pruning.
  */
-export function missingEssential(layout: { elements: Record<string, Drawable> }, renderer: string, table: ComponentTable = componentTable(), has?: HasComponent): string[] {
+export function missingEssential(layout: { elements: Record<string, Drawable> }, renderer: string, table: ComponentTable, has: HasComponent): string[] {
   return Object.entries(layout.elements)
     .filter(([, element]) => {
       if (!element.essential) return false;
@@ -194,7 +179,7 @@ export function missingEssential(layout: { elements: Record<string, Drawable> },
     .map(([id]) => id);
 }
 
-function drawableFor(element: Drawable, renderer: string, table: ComponentTable, has: HasComponent | undefined, depth = 0): { type: string; props: unknown } | undefined {
+function drawableFor(element: Drawable, renderer: string, table: ComponentTable, has: HasComponent, depth = 0): { type: string; props: unknown } | undefined {
   const own = elementSince(element, table);
   if (own && compareVersions(renderer, own) >= 0 && isThere(element.type, has)) return { type: element.type, props: element.props };
   if (depth >= MAX_FALLBACKS) return undefined;
@@ -205,9 +190,9 @@ function drawableFor(element: Drawable, renderer: string, table: ComponentTable,
 /**
  * A layout as one app should get it. Parts its renderer is too old for, and team components it wasn't built
  * with, become their fallbacks. A team component that stays keeps a fallback made only of core components, so
- * an app that lacks it after all (it said so wrongly, or sent no list) still draws something.
+ * an app that lacks it after all (it said so wrongly) still draws something.
  */
-export function specFor<L extends { elements: Record<string, ScreenElement> }>(layout: L, renderer: string, table: ComponentTable = componentTable(), has?: HasComponent): L {
+export function specFor<L extends { elements: Record<string, ScreenElement> }>(layout: L, renderer: string, table: ComponentTable, has: HasComponent): L {
   const elements = Object.fromEntries(
     Object.entries(layout.elements).map(([id, element]) => {
       const { fallback: _drop, ...rest } = element;
