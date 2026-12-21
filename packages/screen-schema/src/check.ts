@@ -95,6 +95,8 @@ export function checkScreenFile(input: unknown, ctx: CheckContext = {}): string[
       for (const problem of propProblems(f.type, f.props, ctx.teamComponents)) say(`layout.elements.${id}.fallback`, problem);
       if (depth > MAX_FALLBACKS) say(`layout.elements.${id}.fallback`, `at most ${MAX_FALLBACKS} in a row`);
     }
+    // Only the element's own values are checked, so on a box around other elements it would protect none of them.
+    if (element.essential && (element.children?.length ?? 0) > 0) say(`layout.elements.${id}.essential`, 'mark the element that shows the value, not one that holds others');
     if (element.flag && ctx.knownFlags && !ctx.knownFlags.has(element.flag)) say(`layout.elements.${id}.flag`, `"${element.flag}" is not listed in any module.json`);
     if (element.flag && ctx.module && !ctx.module.flags.includes(element.flag)) say(`layout.elements.${id}.flag`, `"${element.flag}" is not listed in this module's module.json`);
   }

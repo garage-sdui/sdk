@@ -119,6 +119,14 @@ describe('what a person may not have', () => {
   });
 });
 
+describe('essential', () => {
+  it('is refused on an element that holds others, where it would protect none of them', () => {
+    const file = (essential: 'box' | 'price') => ({ id: 'sample.pay', title: 'Pay', layout: { root: 'box', elements: { box: { type: 'Card', props: {}, children: ['price'], ...(essential === 'box' && { essential: true }) }, price: { type: 'Text', props: { text: '1' }, ...(essential === 'price' && { essential: true }) } } } });
+    expect(checkScreenFile(file('box')).join()).toMatch(/essential/);
+    expect(checkScreenFile(file('price'))).toEqual([]);
+  });
+});
+
 describe('state helpers', () => {
   it('find the paths a layout reads, and say whether the query covers each', () => {
     expect(statePaths(base.layout.elements)).toEqual(['/item/name', '/item/notes']);
