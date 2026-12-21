@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { componentTable, specFor } from '@garage/screen-schema';
-import { problemFor, createBusy, createStore, initialState, isVisible, resolveProps, runActions, sanitize, type AppActions } from './index.js';
+import { createBusy, createStore, initialState, isVisible, resolveProps, runActions, sanitize, type AppActions } from './index.js';
 
 const layout = { root: 'a', elements: { a: { type: 'Stack', props: {}, children: ['b', 'c'] }, b: { type: 'Future', props: {}, fallback: { type: 'Text', props: { text: 'old' } } }, c: { type: 'Nope', props: {} } } };
 
@@ -22,16 +22,16 @@ describe('renderer', () => {
     const loop = { root: 'a', elements: { a: { type: 'Stack', props: {}, children: ['b'] }, b: { type: 'Stack', props: {}, children: ['a'] } } };
     expect(sanitize(loop as never, () => true).elements.b?.children).toEqual([]);
   });
-  it('fills props from state, and keeps data apart from the form', () => {
-    const state = initialState({ layout: { root: 'a', elements: {}, state: { form: { name: 'x' } } }, data: { item: { name: 'Van' } }, params: { id: '7' }, problems: [{ path: '/item/notes', reason: 'UNAVAILABLE' }] });
-    expect(resolveProps({ text: { $state: '/item/name' }, id: { $state: '/params/id' } }, state)).toEqual({ text: 'Van', id: '7' });
-    expect((state.problems as Record<string, string>).item_notes).toBe('UNAVAILABLE');
-    expect(problemFor({ $state: '/item/notes' }, state)).toBe('UNAVAILABLE');
-    expect(problemFor({ $state: '/item/name' }, state)).toBeUndefined();
-    const store = createStore(state);
+  it('starts from the form the server filled in, and follows what a person types', () => {
+    const form = { name: 'x' };
+    const store = createStore(initialState({ layout: { root: 'a', elements: {}, state: { form } } }));
     store.set('/form/name', 'y');
-    expect((store.get().item as { name: string }).name).toBe('Van');
-    expect((store.get().form as { name: string }).name).toBe('y');
+    expect(resolveProps({ text: { $state: '/form/name' }, plain: 'Van' }, store.get())).toEqual({ text: 'y', plain: 'Van' });
+    expect(form.name).toBe('x');
+  });
+  it('keeps what the server says could not be loaded, on the element it belongs to', () => {
+    const safe = sanitize({ root: 'a', elements: { a: { type: 'DataList', props: { rows: null, primary: 'n' }, unavailable: { rows: 'UNAVAILABLE' } } } }, () => true);
+    expect(safe.elements.a?.unavailable).toEqual({ rows: 'UNAVAILABLE' });
   });
   it('shows by one path', () => {
     const state = { a: 1, e: [] };
@@ -40,7 +40,7 @@ describe('renderer', () => {
     expect(isVisible({ $state: '/a', eq: 2 }, state)).toBe(false);
   });
   it('sends the form once per key, shows problems under their fields, and moves on when it worked', async () => {
-    const store = createStore(initialState({ layout: { root: 'a', elements: {}, state: { form: { code: 'abc' } } }, params: {}, problems: [] }));
+    const store = createStore(initialState({ layout: { root: 'a', elements: {}, state: { form: { code: 'abc' } } } }));
     const calls: string[] = [];
     let ok = false;
     const app: AppActions = {

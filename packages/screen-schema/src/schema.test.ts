@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSchema } from 'graphql';
-import { ModuleFile, checkModuleFile, checkScreenFile, componentTable, components, hasFromList, CORE_TYPES, covered, formatValue, keepOnly, minRendererFor, propProblems, pruneLayout, queryShape, specFor, statePaths } from './index.js';
+import { ModuleFile, checkModuleFile, checkScreenFile, componentTable, components, hasFromList, CORE_TYPES, covered, formatValue, minRendererFor, propProblems, pruneLayout, queryShape, specFor, statePaths } from './index.js';
 
 const base = {
   id: 'sample.detail', title: 'Item',
@@ -120,10 +120,8 @@ describe('what a person may not have', () => {
 });
 
 describe('state helpers', () => {
-  it('find the paths a layout reads, and keep only the data they name', () => {
+  it('find the paths a layout reads, and say whether the query covers each', () => {
     expect(statePaths(base.layout.elements)).toEqual(['/item/name', '/item/notes']);
-    const data = { item: { name: 'Van', notes: [{ title: 'a' }], secret: 1 }, other: 2 };
-    expect(keepOnly(data, [['item', 'name']])).toEqual({ item: { name: 'Van' } });
     expect(covered('/item/notes/0/title', queryShape(base.query).shape)).toBe(true);
     expect(covered('/item/nope', queryShape(base.query).shape)).toBe(false);
   });

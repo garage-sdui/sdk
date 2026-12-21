@@ -9,3 +9,4 @@ export * from './format.js';
 export * from './params.js';
 export * from './core-contracts.js';
 export * from './persisted.js';
+export * from './finish.js';

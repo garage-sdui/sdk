@@ -64,27 +64,28 @@ export function statePaths(value: unknown): string[] {
   return [...found].sort();
 }
 
-/**
- * A copy of `value` with only what the paths name (each path is the steps below `value`). An empty
- * path keeps everything below it. List items no path names become null so the others keep their index.
- */
-export function keepOnly(value: unknown, paths: readonly (readonly string[])[]): unknown {
-  if (paths.length === 0) return undefined;
-  if (paths.some((path) => path.length === 0)) return value;
-  const below = (step: string) => paths.filter((path) => path[0] === step).map((path) => path.slice(1));
-  if (Array.isArray(value)) {
-    // A number step names one row; a path that skips the index (for a row prop) applies to every row.
-    const kept = value.map((item, index) => keepOnly(item, [...below(String(index)), ...below('*')]) ?? null);
-    while (kept.length > 0 && kept[kept.length - 1] === null) kept.pop();
-    return kept.length > 0 ? kept : undefined;
+export const isStateRef = (v: unknown): v is { $state: string } => typeof v === 'object' && v !== null && typeof (v as { $state?: unknown }).$state === 'string';
+export const isBindRef = (v: unknown): v is { $bindState: string } => typeof v === 'object' && v !== null && typeof (v as { $bindState?: unknown }).$bindState === 'string';
+
+/** Replaces each { $state } in a value with what state holds. A bound field keeps its path. */
+export function resolveValue(value: unknown, state: Record<string, unknown>): unknown {
+  if (isStateRef(value)) return readState(state, value.$state);
+  if (isBindRef(value)) return readState(state, value.$bindState);
+  if (Array.isArray(value)) return value.map((v) => resolveValue(v, state));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveValue(v, state)]));
+  return value;
+}
+
+/** Whether an element shows, given what the state holds. */
+export function isVisible(visible: Visible | undefined, state: Record<string, unknown>): boolean {
+  if (visible === undefined || visible === true) return true;
+  if (visible === false) return false;
+  const value = readState(state, visible.$state);
+  if ('eq' in visible) return value === visible.eq;
+  if ('neq' in visible) return value !== visible.neq;
+  if ('empty' in visible) {
+    const empty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+    return visible.empty ? empty : !empty;
   }
-  if (value && typeof value === 'object') {
-    const kept = Object.fromEntries(
-      Object.entries(value)
-        .map(([key, inner]) => [key, keepOnly(inner, below(key))] as const)
-        .filter(([, inner]) => inner !== undefined),
-    );
-    return Object.keys(kept).length > 0 ? kept : undefined;
-  }
-  return undefined;
+  return visible.not ? !value : Boolean(value);
 }

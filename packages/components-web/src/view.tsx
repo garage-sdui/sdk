@@ -1,12 +1,11 @@
 'use client';
-import { createBusy, createStore, ensureKey, initialState, isVisible, problemFor, resolveProps, runActions, sanitize, bindPath, type AppActions, type Me, type ScreenAnswer, type State, type Store } from '@garage/renderer';
+import { createBusy, createStore, ensureKey, initialState, isVisible, resolveProps, runActions, sanitize, bindPath, type AppActions, type ScreenAnswer, type State, type Store } from '@garage/renderer';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { EnvContext, type Env } from './env.js';
 import { componentFor } from './registry.js';
 
 export interface ScreenViewProps {
   screen: ScreenAnswer;
-  me?: Me | undefined;
   /** What the app does for each action. The view wraps its calls so skeletons and blocking work. */
   app: AppActions;
   hrefFor(screen: string, params: Record<string, string>): string;
@@ -19,13 +18,13 @@ export interface ScreenViewProps {
 }
 
 /**
- * Draws a screen: the layout's elements, filled from one store. The data comes with the screen; what a
- * person types lives apart from it in /form, so loading the data again never wipes a form.
+ * Draws a screen. The server has filled in its values; the store holds only what a person types, so
+ * loading the screen again never wipes a form.
  */
-export function ScreenView({ screen, me, app, hrefFor, locale = 'en-US', timeZone = 'UTC', onIssue, loading = false }: ScreenViewProps) {
+export function ScreenView({ screen, app, hrefFor, locale = 'en-US', timeZone = 'UTC', onIssue, loading = false }: ScreenViewProps) {
   const safe = useMemo(() => sanitize(screen.layout, (type) => componentFor(type) !== undefined), [screen.layout]);
   const [store] = useState<Store>(() => {
-    const s = createStore(initialState(screen, me));
+    const s = createStore(initialState(screen));
     ensureKey(s);
     return s;
   });
@@ -35,12 +34,12 @@ export function ScreenView({ screen, me, app, hrefFor, locale = 'en-US', timeZon
   const shown = useRef(screen);
   useLayoutEffect(() => {
     if (shown.current === screen) return;
-    const next = initialState(screen, me);
+    const next = initialState(screen);
     const same = shown.current.id === screen.id && shown.current.version === screen.version;
     const now = store.get();
     store.replace(same ? { ...next, form: now.form as State, errors: now.errors as State, __key: now.__key } : { ...next, __key: crypto.randomUUID() });
     shown.current = screen;
-  }, [screen, me, store]);
+  }, [screen, store]);
 
   const latest = useRef(app);
   latest.current = app;
@@ -68,17 +67,11 @@ export function ScreenView({ screen, me, app, hrefFor, locale = 'en-US', timeZon
     const Component = componentFor(element.type);
     if (!Component) return null;
     const props = resolveProps(element.props, state);
-    // Which data props have something wrong with them, and why.
-    const unavailable: Record<string, string> = {};
-    for (const [name, value] of Object.entries(element.props)) {
-      const reason = problemFor(value, state);
-      if (reason) unavailable[name] = reason;
-    }
     const path = bindPath(element.props.value);
     const key = typeof props.name === 'string' ? props.name : undefined;
     const field = path ? { value: props.value, set: (v: unknown) => store.set(path, v), error: key ? ((state.errors as Record<string, string> | undefined)?.[key]) : undefined } : undefined;
     return (
-      <Component key={id} props={props} unavailable={unavailable} field={field}
+      <Component key={id} props={props} unavailable={element.unavailable ?? {}} field={field}
         onPress={element.on?.press ? () => void runActions(element.on!.press, store, wrapped) : undefined}
         onSubmit={element.on?.submit ? () => void runActions(element.on!.submit, store, wrapped) : undefined}>
         {(element.children ?? []).map(render)}
