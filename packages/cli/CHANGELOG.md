@@ -1,5 +1,12 @@
 # @garage/cli
 
+## 0.8.4
+
+### Patch Changes
+
+- Updated dependencies [00fc23f]
+  - @garage/screen-schema@0.5.1
+
 ## 0.8.3
 
 ### Patch Changes

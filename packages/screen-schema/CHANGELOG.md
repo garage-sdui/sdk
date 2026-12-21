@@ -1,5 +1,11 @@
 # @garage/screen-schema
 
+## 0.5.1
+
+### Patch Changes
+
+- 00fc23f: `essential` is refused on an element that has children: only an element's own values are checked.
+
 ## 0.5.0
 
 ### Minor Changes

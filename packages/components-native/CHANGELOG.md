@@ -1,5 +1,13 @@
 # @garage/components-native
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [00fc23f]
+  - @garage/screen-schema@0.5.1
+  - @garage/renderer@0.2.1
+
 ## 0.3.0
 
 ### Minor Changes
